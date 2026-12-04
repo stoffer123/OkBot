@@ -29,7 +29,7 @@ OkBot skal citere bestemmelser ordret og henvise præcist til kilden. Chunken er
 - Korte chunks giver præcise embeddings og korte citater. Til gengæld kan et svar, der kræver flere bestemmelser, have brug for flere chunks (top-k).
 - En chunk fra et stykke mangler resten af paragraffen. Overskriften dæmper det, men en henvisning som "jf. stk. 1" kan stå alene.
 - Grænsen på 1.500 tegn er et kvalificeret gæt. Den testes i fase 6 (eksperiment 2) mod faste tekstblokke.
-- Tabellen i Bilag 1 bliver blandet sammen, når teksten trækkes ud af PDF'en. Parseren bør derfor læse HTML-versionen fra retsinformation.dk, hvor tabel og paragraffer er markeret.
+- Parseren læser PDF-versionen med ordenes position, ikke HTML-versionen. PDF'en giver sidetal til kolonnen `side`, og tabellen i Bilag 1 kan skilles ad i kolonner ud fra ordenes x-position. En simpel tekstudtrækning ville blande kolonnerne sammen.
 
 ## Fravalgte alternativer
 
