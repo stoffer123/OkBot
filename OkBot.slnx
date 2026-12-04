@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/OkBot.Core/OkBot.Core.csproj" />
+    <Project Path="src/OkBot.Eval/OkBot.Eval.csproj" />
+    <Project Path="src/OkBot.Web/OkBot.Web.csproj" />
+  </Folder>
+</Solution>
