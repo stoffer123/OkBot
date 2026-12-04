@@ -14,19 +14,21 @@ CREATE TABLE documents (
     imported_at timestamptz NOT NULL DEFAULT now()
 );
 
--- Én chunk = én bestemmelse (eller ét stykke af en lang paragraf).
+-- Én chunk = én bestemmelse, ét stykke af en lang paragraf eller ét tillæg i Bilag 1.
+-- Kolonnerne bruger cirkulærets egne begreber. Se docs/adr/0001-chunking-strategi.md.
 CREATE TABLE chunks (
     id          serial PRIMARY KEY,
     document_id int  NOT NULL REFERENCES documents(id) ON DELETE CASCADE,
-    chapter     text,                           -- fx "Kapitel 3"
-    paragraph   text NOT NULL,                  -- fx "§ 12"
-    stk         text,                           -- fx "stk. 2"
-    page        int,                            -- side i cirkulæret
-    heading     text,                           -- overskrift over bestemmelsen
-    content     text NOT NULL,                  -- den ordrette tekst, som citeres
+    bilag       text,                           -- fx "Bilag 6". NULL = selve overenskomstaftalen
+    kapitel     text,                           -- fx "Kapitel 3"
+    paragraf    text,                           -- fx "§ 13". NULL for tillæg i Bilag 1
+    stk         text,                           -- fx "Stk. 2". NULL når hele paragraffen er én chunk
+    side        int,                            -- side i cirkulæret (PDF)
+    overskrift  text,                           -- fx "Arbejdstid" eller tillæggets navn
+    tekst       text NOT NULL,                  -- den ordrette tekst, som citeres
     embedding   vector(1536),                   -- text-embedding-3-small har 1536 dimensioner
     tsv         tsvector GENERATED ALWAYS AS
-                (to_tsvector('danish', coalesce(heading, '') || ' ' || content)) STORED
+                (to_tsvector('danish', coalesce(overskrift, '') || ' ' || tekst)) STORED
 );
 
 -- Hurtig vektorsøgning med cosinus-afstand
