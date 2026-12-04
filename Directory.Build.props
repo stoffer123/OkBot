@@ -1,0 +1,26 @@
+<Project>
+  <!--
+    Fælles indstillinger for alle projekter i OkBot.
+
+    AiToolkit forventes at ligge ved siden af OkBot, fx:
+      C:\Users\<bruger>\source\repos\AiToolkit
+      C:\Users\<bruger>\source\repos\OkBot
+    Ligger det et andet sted, så kør fx:
+      dotnet build -p:AiToolkitDir=C:\sti\til\AiToolkit\
+  -->
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <NoWarn>$(NoWarn);OPENAI001</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(AiToolkitDir)' == ''">
+    <AiToolkitDir Condition="Exists('$(MSBuildThisFileDirectory)..\AiToolkit\AiToolkit\AiToolkit.csproj')">$(MSBuildThisFileDirectory)..\AiToolkit\</AiToolkitDir>
+    <AiToolkitDir Condition="'$(AiToolkitDir)' == '' And Exists('$(MSBuildThisFileDirectory)..\..\AiToolkit\AiToolkit\AiToolkit.csproj')">$(MSBuildThisFileDirectory)..\..\AiToolkit\</AiToolkitDir>
+  </PropertyGroup>
+
+  <Target Name="CheckAiToolkit" BeforeTargets="Restore;Build" Condition="'$(AiToolkitDir)' == ''">
+    <Error Text="AiToolkit blev ikke fundet ved siden af OkBot. Klon AiToolkit dertil, eller angiv stien: dotnet build -p:AiToolkitDir=C:\sti\til\AiToolkit\" />
+  </Target>
+</Project>

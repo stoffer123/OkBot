@@ -1,0 +1,27 @@
+# PostgreSQL med pgvector til OkBot.
+# Start:     docker compose up -d
+# Stop:      docker compose down
+# Nulstil:   docker compose down -v   (sletter alle data)
+
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    container_name: okbot-db
+    environment:
+      POSTGRES_DB: okbot
+      POSTGRES_USER: okbot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Opret en .env-fil ud fra .env.example}
+    ports:
+      - "5432:5432"
+    volumes:
+      - okbot-data:/var/lib/postgresql/data
+      - ./db/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U okbot -d okbot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  okbot-data:

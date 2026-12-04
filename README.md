@@ -1,0 +1,82 @@
+# OkBot
+
+En kildetro chatbot til overenskomsten for konstabelgruppen (M100) i Hæren. OkBot finder de relevante bestemmelser med hybrid search (vektorsøgning og nøgleordssøgning), citerer dem ordret med kildehenvisning og forklarer forsigtigt. Den tolker ikke og henviser altid til kilden, tillidsrepræsentant eller HR.
+
+Eksamensprojekt i Programmering af AI.
+
+## Struktur
+
+| Mappe | Indhold |
+| --- | --- |
+| `src/OkBot.Core` | RAG-logikken: chunking, indeksering, søgning og `RagService`. Bruges af både Web og Eval |
+| `src/OkBot.Web` | Blazor Server-appen med MudBlazor, som brugerne chatter i |
+| `src/OkBot.Eval` | Konsolprogram til indeksering af cirkulæret og evaluering med testsættet |
+| `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
+| `docker-compose.yml` | PostgreSQL 17 med pgvector |
+
+OkBot bygger på [AiToolkit](https://github.com/stoffer123/AiToolkit), som skal ligge ved siden af OkBot:
+
+```
+source\repos\AiToolkit
+source\repos\OkBot
+```
+
+Ligger AiToolkit et andet sted, så angiv stien: `dotnet build -p:AiToolkitDir=C:\sti\til\AiToolkit\`
+
+## Kom i gang
+
+Kræver .NET 10 SDK og Docker Desktop.
+
+**1. Start databasen**
+
+```
+copy .env.example .env        # vælg dit eget password i .env
+docker compose up -d
+```
+
+**2. Sæt hemmeligheder** (én gang, gælder både Web og Eval)
+
+```
+cd src\OkBot.Web
+dotnet user-secrets set "OpenAI:ApiKey" "<din nøgle>"
+dotnet user-secrets set "ConnectionStrings:OkBot" "Host=localhost;Port=5432;Database=okbot;Username=okbot;Password=<password fra .env>"
+```
+
+**3. Indeksér cirkulæret og start appen**
+
+```
+dotnet run --project src\OkBot.Eval -- index <sti-til-cirkulære>
+dotnet run --project src\OkBot.Web
+```
+
+## Hemmeligheder
+
+API-nøglen og database-passwordet ligger aldrig i koden eller i `appsettings.json`:
+
+- Lokalt: user secrets (de to projekter deler samme `UserSecretsId`) og `.env` til Docker.
+- I drift: miljøvariablerne `OpenAI__ApiKey` og `ConnectionStrings__OkBot`.
+- `.env` er i `.gitignore`.
+
+Brug separate API-nøgler til udvikling og drift, og sæt et forbrugsloft på OpenAI-kontoen.
+
+## Indstillinger
+
+Modelnavne og søgeparametre står i sektionen `OkBot` i `appsettings.json`, så de kan ændres uden ny kode:
+
+| Indstilling | Standard | Betydning |
+| --- | --- | --- |
+| `ChatModel` | `gpt-6-luna` | Modellen, der skriver forklaringen |
+| `EmbeddingModel` | `text-embedding-3-small` | Skal passe til `vector(1536)` i skemaet |
+| `TopK` | 4 | Antal chunks, der sendes til modellen |
+| `MinScore` | 0.0 | Laveste score, før OkBot svarer "det kan jeg ikke finde" |
+| `Temperature` | 0.0 | Bruges med reasoning effort "none" |
+| `MaxOutputTokens` | 1500 | Øvre grænse for svarets længde |
+
+## Nulstil databasen
+
+Ændrer du `db/schema.sql`, så slet databasen og start forfra. Det sletter alle data:
+
+```
+docker compose down -v
+docker compose up -d
+```

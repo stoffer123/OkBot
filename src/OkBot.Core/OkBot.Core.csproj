@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- RAG-logikken: chunking, indeksering, søgning og RagService. Bruges af både Web og Eval. -->
+
+  <ItemGroup>
+    <ProjectReference Include="$(AiToolkitDir)AiToolkit\AiToolkit.csproj" />
+  </ItemGroup>
+
+</Project>
