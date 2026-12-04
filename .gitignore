@@ -480,3 +480,6 @@ $RECYCLE.BIN/
 
 # Vim temporary swap files
 *.swp
+
+# Output fra "OkBot.Eval chunk"
+chunks.json

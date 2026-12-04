@@ -4,5 +4,8 @@
     <Project Path="src/OkBot.Eval/OkBot.Eval.csproj" />
     <Project Path="src/OkBot.Web/OkBot.Web.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/OkBot.Tests/OkBot.Tests.csproj" />
+  </Folder>
   <Project Path="../../AiToolkit/AiToolkit/AiToolkit.csproj" />
 </Solution>

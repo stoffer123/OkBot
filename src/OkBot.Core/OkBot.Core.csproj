@@ -6,4 +6,8 @@
     <ProjectReference Include="$(AiToolkitDir)AiToolkit\AiToolkit.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+  </ItemGroup>
+
 </Project>

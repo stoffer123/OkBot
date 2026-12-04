@@ -10,7 +10,8 @@ Eksamensprojekt i Programmering af AI.
 | --- | --- |
 | `src/OkBot.Core` | RAG-logikken: chunking, indeksering, søgning og `RagService`. Bruges af både Web og Eval |
 | `src/OkBot.Web` | Blazor Server-appen med MudBlazor, som brugerne chatter i |
-| `src/OkBot.Eval` | Konsolprogram til indeksering af cirkulæret og evaluering med testsættet |
+| `src/OkBot.Eval` | Konsolprogram til chunking og indeksering af cirkulæret og evaluering med testsættet |
+| `tests/OkBot.Tests` | Tests af chunkingen, bl.a. stikprøver på den rigtige PDF |
 | `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
 | `docker-compose.yml` | PostgreSQL 17 med pgvector |
 
@@ -48,6 +49,17 @@ dotnet user-secrets set "ConnectionStrings:OkBot" "Host=localhost;Port=5432;Data
 dotnet run --project src\OkBot.Eval -- index <sti-til-cirkulære>
 dotnet run --project src\OkBot.Web
 ```
+
+## Chunking af cirkulæret
+
+Chunk-kommandoen kræver hverken API-nøgle eller database. Den læser PDF'en og skriver alle chunks til en JSON-fil, så de kan tjekkes i hånden:
+
+```
+dotnet run --project src\OkBot.Eval -- chunk data\C20260964109.pdf chunks.json
+dotnet test
+```
+
+Strategien står i [ADR 0001](docs/adr/0001-chunking-strategi.md). Koden ligger i `src/OkBot.Core/Chunking`.
 
 ## Hemmeligheder
 
