@@ -59,7 +59,7 @@ dotnet run --project src\OkBot.Eval -- chunk data\C20260964109.pdf chunks.json
 dotnet test
 ```
 
-Strategien står i [ADR 0001](docs/adr/0001-chunking-strategi.md). Koden ligger i `src/OkBot.Core/Chunking`.
+Strategien står i [ADR 0001](docs/adr/0001-chunking-strategi.md). Alle valg, der påvirker svarkvaliteten, er samlet i [AI-beslutninger](docs/ai-beslutninger.md). Koden ligger i `src/OkBot.Core/Chunking`.
 
 ## Hemmeligheder
 

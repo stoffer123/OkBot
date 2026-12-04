@@ -1,0 +1,77 @@
+# AI-beslutninger: hvordan får vi OkBot til at svare rigtigt?
+
+Dette dokument samler de valg i OkBot, der påvirker **svarkvaliteten**: om botten finder den rigtige bestemmelse, citerer den ordret, henviser korrekt og afviser, når svaret ikke står i cirkulæret. Kodestil og arkitektur står ikke her.
+
+For hver beslutning: **hvad** vi gør, **hvorfor** det giver bedre svar (mekanismen), og **hvordan vi måler** det i evalueringen (fase 6). Dokumentet opdateres løbende, fase for fase.
+
+Målet for et godt svar:
+
+1. **Rigtig kilde**: den relevante bestemmelse er blandt de fundne chunks (hit@k).
+2. **Ordret citat**: citatet står præcis sådan i cirkulæret.
+3. **Korrekt henvisning**: fx "§ 13, stk. 2" eller "Bilag 1, Militærtillæg (P)".
+4. **Ingen fortolkning**: botten gengiver, den rådgiver ikke.
+5. **Afvisning**: står svaret ikke i cirkulæret, siger botten det og henviser videre (TR/HR eller den aftale, der henvises til).
+
+---
+
+## Fase 1: Data og chunking ✅
+
+RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hvad* der kan findes, og *hvad* der kan citeres.
+
+| # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
+|---|---|---|---|
+| 1.1 | **Én chunk pr. paragraf**, ikke faste tekstblokke ([ADR 0001](adr/0001-chunking-strategi.md)) | En chunk er en hel bestemmelse, så citatet starter og slutter, hvor bestemmelsen gør, og den kan henføres til netop én paragraf. Faste blokke skærer midt i sætninger og blander bestemmelser, så embeddingen bliver et gennemsnit af to emner. | Eksperiment 2: paragraf-chunks mod faste blokke (hit@k, ordret citat) |
+| 1.2 | **Lange paragraffer (> 1.500 tegn) deles på stykker** | En embedding er én vektor for hele teksten. Jo flere emner en chunk dækker, jo mere udvandet bliver den, og jo dårligere matcher den et konkret spørgsmål. Korte chunks giver også korte citater. | Eksperiment 2: grænse 800 / 1.500 / 3.000 (`Chunker.Chunk(…, maxChars)`) |
+| 1.3 | **Paragraffens overskrift følger med hvert stykke** | "Stk. 4. Medarbejderens opsigelsesvarsel i prøvetiden er 14 dage" ved ikke selv, at det handler om opsigelse. Overskriften "Opsigelse og afskedigelse" giver embedding og fuldtekstsøgning den kontekst. | Hit@k på spørgsmål, der rammer delte paragraffer |
+| 1.4 | **Metadata i egne kolonner** (bilag, kapitel, paragraf, stk, side, overskrift) med cirkulærets egne ord | Henvisningen bygges af koden ud fra kolonnerne (`Chunk.Henvisning`), ikke af sprogmodellen. Så kan den ikke opfinde et paragrafnummer. | Korrekt henvisning: 100 % forventet |
+| 1.5 | **Bilag 1 chunkes pr. tillæg** (én række = én chunk), læst som tabel via x-position | Spørgsmål som "hvor meget er FN-tillægget?" skal ramme én række med navn, beløb og reference. Læst som almindelig tekst ville kolonnerne flyde sammen, og beløb kunne blive koblet til det forkerte tillæg. | Hit@k og ordret beløb på tillægsspørgsmål |
+| 1.6 | **Støj fjernes**: sidehoveder, sidetal, orddeling, underskrifter, generelle bemærkninger | Støj kommer med i embeddingen og i citatet. "tjeneste-mandspensionsloven" matcher dårligere end "tjenestemandspensionsloven" i fuldtekstsøgning. Generelle bemærkninger er et resumé og ville konkurrere med selve bestemmelsen. | Ordret citat; ingen hits på resumé |
+| 1.7 | **Henvisninger ("jf. § 8") følges ikke automatisk** | Holder chunks præcise. Ulempen er, at svar, der kræver to bestemmelser, afhænger af top-k. | Testspørgsmål med flere bestemmelser (3 stk.) |
+| 1.8 | **Kontrol i hånden**: `OkBot.Eval chunk` → chunks.json, stikprøver i tests | Fejl i chunkingen forplanter sig til alt efter den. Det er billigere at finde dem her end i svarene. | — |
+
+**Scope** (åben beslutning): Cirkulæret henviser ca. 22 gange til andre "til enhver tid gældende" aftaler (arbejdstid, ferie, barsel …). Spørgsmål om dem kan botten kun besvare med en henvisning videre. Det testes med de 3 "står ikke i cirkulæret"-spørgsmål.
+
+---
+
+## Fase 2: Indeksering (planlagt)
+
+| # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
+|---|---|---|---|
+| 2.1 | **text-embedding-3-small** (1536 dim.) | God nok kvalitet på dansk til korte juridiske tekster og billig. Samme model *skal* bruges til chunks og spørgsmål, ellers er vektorerne ikke sammenlignelige. | Evt. sammenligning med -large |
+| 2.2 | **Hvad der embeddes**: overskrift + tekst (evt. henvisning) | Mere kontekst i vektoren, jf. 1.3 | Hit@k med/uden overskrift |
+| 2.3 | **Fuldtekstindeks på dansk** (tsvector 'danish') ved siden af vektorerne | Embeddings fanger betydning ("fyret" ≈ "afskedigelse"), men er svage på præcise ord og tal ("§ 13", "FN-tillæg", "Kr. 19.800"). Fuldtekst fanger netop dem. | Eksperiment 1 |
+| 2.4 | **Gyldighed** (`valid_from`/`valid_to`) på dokumentet | Kun gældende regler må komme med i svaret. | Test med gammelt cirkulære (9011) indlæst |
+
+## Fase 3: Søgning (planlagt)
+
+| # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
+|---|---|---|---|
+| 3.1 | **Hybrid search med RRF** (semantisk + fuldtekst) | Hverdagssprog ("hvornår kan jeg blive fyret?") rammes semantisk, præcise opslag ("§ 2 d") rammes af fuldtekst. RRF kombinerer rangeringer uden at skulle sammenligne to forskellige score-skalaer. | Eksperiment 1: semantisk / BM25 / hybrid |
+| 3.2 | **top-k** (start 4) | For lav: anden nødvendig bestemmelse mangler. For høj: støj i konteksten, som modellen kan citere forkert fra. | hit@1, hit@3, hit@5 |
+| 3.3 | **Tærskel (MinScore)** | Under tærsklen gives ingen kontekst, og botten afviser i stedet for at svare ud fra noget irrelevant. | Afvisning på "står ikke"-spørgsmål |
+
+## Fase 4: Generering (planlagt)
+
+| # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
+|---|---|---|---|
+| 4.1 | **System instructions**: citér ordret, fortolk ikke, afvis hvis ikke i konteksten, henvis til TR/HR | Rollen og grænserne står over brugerens besked, så de holder, selvom brugeren beder om rådgivning. | Fortolkning/afvisning |
+| 4.2 | **Kontekst i XML-tags** med henvisning pr. chunk | Klar adskillelse mellem instruktion, kilde og spørgsmål. Modellen kan pege på en kilde-id i stedet for at skrive henvisningen selv. | Korrekt henvisning |
+| 4.3 | **Koden indsætter citat og henvisning** ud fra kilde-id | Modellen kan ikke fejlcitere det, den ikke selv skriver. Det er den stærkeste garanti for ordret citat. | Ordret citat |
+| 4.4 | **Few-shot eksempler** (et svar og en afvisning) | Viser formatet og afvisningen i praksis, mere præcist end at beskrive det. | Eksperiment 3: med/uden few-shot |
+| 4.5 | **gpt-6-luna, reasoning effort None, temperature 0** | Opgaven er at gengive, ikke ræsonnere. Temperature 0 giver samme svar på samme spørgsmål (stabilitet). Effort None er hurtigere og billigere. Verificeret 4/12-2026: modellen accepterer temperature, når effort er None. | Eksperiment 4: None mod Low; stabilitet (samme spørgsmål 3 gange) |
+
+---
+
+## Evaluering (fase 6): sådan vises det, at valgene virker
+
+20 testspørgsmål: 8 hverdagssprog, 6 præcise, 3 der kræver flere bestemmelser, 3 der ikke står i cirkulæret.
+
+| Mål | Hvad det viser |
+|---|---|
+| hit@k | Finder retrieval den rigtige bestemmelse? (fase 1-3) |
+| Ordret citat | Gengiver botten uden at ændre? (fase 4) |
+| Korrekt henvisning | Peger botten på den rigtige kilde? (fase 1 + 4) |
+| Korrekt afvisning | Siger botten fra, når svaret ikke findes? (fase 3 + 4) |
+| Stabilitet | Samme svar ved gentagelse? (fase 4) |
+
+Eksperimenter: (1) semantisk / BM25 / hybrid, (2) chunkstørrelse, (3) few-shot, (4) effort None / Low. Hvert eksperiment ændrer én ting og holder resten fast.
