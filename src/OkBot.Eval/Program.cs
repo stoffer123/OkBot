@@ -6,17 +6,20 @@ using Microsoft.Extensions.Configuration;
 using Npgsql;
 using OkBot.Core;
 using OkBot.Core.Chunking;
+using OkBot.Core.Generering;
 using OkBot.Core.Indeksering;
 using OkBot.Core.Soegning;
 using OpenAI.Embeddings;
 using OpenAI.Responses;
 using Pgvector.Npgsql;
 
-// OkBot.Eval: kommandolinjeværktøj til chunking (fase 1), indeksering (fase 2), søgning (fase 3) og evaluering (fase 6).
+// OkBot.Eval: kommandolinjeværktøj til chunking (fase 1), indeksering (fase 2), søgning (fase 3), svar (fase 4)
+// og evaluering (fase 6).
 //
 //   dotnet run --project src/OkBot.Eval -- chunk data/C20260964109.pdf [chunks.json]
 //   dotnet run --project src/OkBot.Eval -- index data/C20260964109.pdf --titel "CIR1H nr. 9641" --url <link> --fra 2026-04-01
 //   dotnet run --project src/OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
+//   dotnet run --project src/OkBot.Eval -- ask "Hvornår kan jeg blive fyret?"
 //   dotnet run --project src/OkBot.Eval -- eval <sti-til-testsæt>
 
 // ---------- Opsætning ----------
@@ -29,14 +32,12 @@ var config = new ConfigurationBuilder()
 
 OkBotOptions options = config.GetSection(OkBotOptions.Section).Get<OkBotOptions>() ?? new OkBotOptions();
 
-#pragma warning disable CS8321 // CreateAi tages i brug i fase 4 (generering)
 // Nøgle og database hentes først, når en kommando skal bruge dem, så "chunk" virker uden.
 string ApiKey() => config["OpenAI:ApiKey"]
     ?? throw new InvalidOperationException("OpenAI API key is missing. Set 'OpenAI:ApiKey' in user secrets.");
 string ConnectionString() => config.GetConnectionString("OkBot")
     ?? throw new InvalidOperationException("Connection string is missing. Set 'ConnectionStrings:OkBot' in user secrets.");
 IAiService CreateAi() => new OpenAiService(new ResponsesClient(ApiKey()));
-#pragma warning restore CS8321
 
 // ---------- Kommandoer ----------
 string command = args.FirstOrDefault() ?? "";
@@ -55,13 +56,17 @@ switch (command)
         await Search(args.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler spørgsmålet."));
         break;
 
+    case "ask":
+        await Ask(args.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler spørgsmålet."));
+        break;
+
     case "eval":
         // TODO (fase 6): kør testsættet gennem RagService og skriv resultaterne til en CSV.
         Console.WriteLine("eval er ikke lavet endnu.");
         break;
 
     default:
-        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | search \"<spørgsmål>\" | eval <testsæt>");
+        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | search \"<spørgsmål>\" | ask \"<spørgsmål>\" | eval <testsæt>");
         Console.WriteLine($"Chatmodel: {options.ChatModel}, embeddingmodel: {options.EmbeddingModel}, top-k: {options.TopK}");
         break;
 }
@@ -102,13 +107,42 @@ async Task Search(string spørgsmål)
         Soegeresultat resultat = await soeger.SoegAsync(spørgsmål, metode);
         Console.WriteLine($"{metode} (bedste cosinus-lighed {resultat.BedsteLighed:F3}, tærskel {options.MinScore:F3}):");
         if (resultat.Fundne.Count == 0)
-            Console.WriteLine("  Ingen fund: det kan jeg ikke finde i cirkulæret.");
+            Console.WriteLine($"  Ingen fund: {Svar.Afvisningstekst}");
         foreach (Fund fund in resultat.Fundne)
         {
             string tekst = fund.Chunk.Tekst.ReplaceLineEndings(" ");
             Console.WriteLine($"  {fund.Score,7:F4}  {fund.Chunk.Henvisning,-40} {tekst[..Math.Min(70, tekst.Length)]}");
         }
     }
+}
+
+// Svarer på ét spørgsmål og viser svaret i det faste format: citater, forklaring, eksempel og TR/HR (ADR 0004).
+// Under svaret: hvad søgningen fandt, og kaldets parametre, tokens og tid (ai-beslutninger 4.5).
+async Task Ask(string spørgsmål)
+{
+    await using NpgsqlDataSource dataSource = CreateDataSource();
+    var embeddings = new OpenAiEmbeddingService(new EmbeddingClient(options.EmbeddingModel, ApiKey()));
+    Soeger soeger = await Soeger.OpretAsync(embeddings, new ChunkRepository(dataSource), options);
+    Svar svar = await new RagService(CreateAi(), soeger, options).SvarAsync(spørgsmål);
+
+    if (svar.Afvist)
+        Console.WriteLine(Svar.Afvisningstekst);
+    foreach (Chunk citat in svar.Citater)
+        Console.WriteLine($"\"{citat.Tekst}\"\n  ({citat.Henvisning}, side {citat.Side})\n");
+    if (svar.Forklaring is not null)
+        Console.WriteLine($"Forklaring: {svar.Forklaring}");
+    if (svar.Eksempel is not null)
+        Console.WriteLine($"Eksempel: {svar.Eksempel}");
+    Console.WriteLine(Svar.SpoergTrHr);
+
+    Console.WriteLine($"\n--- Søgning (hybrid, bedste cosinus-lighed {svar.Soegning.BedsteLighed:F3}):");
+    for (int i = 0; i < svar.Soegning.Fundne.Count; i++)
+        Console.WriteLine($"  kilde {i + 1}: {svar.Soegning.Fundne[i].Chunk.Henvisning}");
+    if (svar.Kald is { } kald)
+        Console.WriteLine($"--- {kald.Model}, effort {RagService.Effort}, temperatur {options.Temperature}, max {options.MaxOutputTokens} tokens: " +
+            $"{kald.Usage.InputTokens} ind, {kald.Usage.OutputTokens} ud, {kald.Duration.TotalSeconds:F1} s");
+    else
+        Console.WriteLine("--- Modellen blev ikke spurgt: søgningen fandt intet over tærsklen.");
 }
 
 NpgsqlDataSource CreateDataSource()

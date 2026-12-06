@@ -62,15 +62,23 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 - *"Hvad står der i Bilag 6, § 8?"*: ingen af metoderne fandt den. "Bilag 6" står kun i metadata, ikke i embeddingen eller `tsv` (2.2). Løst med direkte opslag (3.7): nu nr. 1.
 - *"Kan jeg få kørsel til tandlægen refunderet?"* (står ikke) har bedste cosinus 0,476, mens felten-spørgsmålet (står i cirkulæret) har 0,485. En cosinus-tærskel kan altså ikke skille dem ad, og afvisningen må i praksis også komme fra prompten i fase 4.
 
-## Fase 4: Generering (planlagt)
+## Fase 4: Generering ✅
 
 | # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
 |---|---|---|---|
-| 4.1 | **System instructions**: citér ordret, fortolk ikke, afvis hvis ikke i konteksten, henvis til TR/HR | Rollen og grænserne står over brugerens besked, så de holder, selvom brugeren beder om rådgivning. | Fortolkning/afvisning |
-| 4.2 | **Kontekst i XML-tags** med henvisning pr. chunk | Klar adskillelse mellem instruktion, kilde og spørgsmål. Modellen kan pege på en kilde-id i stedet for at skrive henvisningen selv. | Korrekt henvisning |
-| 4.3 | **Koden indsætter citat og henvisning** ud fra kilde-id | Modellen kan ikke fejlcitere det, den ikke selv skriver. Det er den stærkeste garanti for ordret citat. | Ordret citat |
-| 4.4 | **Few-shot eksempler** (et svar og en afvisning) | Viser formatet og afvisningen i praksis, mere præcist end at beskrive det. | Eksperiment 3: med/uden few-shot |
+| 4.1 | **System instructions** (`RagPrompt`: Rolle, Regler, Format): svar kun ud fra kilderne, fortolk ikke, giv ingen råd, svar med tom kildeliste, hvis ingen kilde svarer. Citat og TR/HR indsætter koden (4.3, 4.6). En påmindelse som developer-besked efter spørgsmålet | Rollen og grænserne står over brugerens besked, så de holder, selvom brugeren beder om rådgivning. | Fortolkning/afvisning |
+| 4.2 | **Kontekst i XML-tags** med henvisning pr. chunk og kilde-id som løbenummer 1 til k | Klar adskillelse mellem instruktion, kilde og spørgsmål. Modellen peger på et nummer i stedet for at skrive en paragraf, og et nummer uden for 1 til k er let at fange. | Korrekt henvisning |
+| 4.3 | **Koden citerer hele chunks** ud fra kilde-id'erne i modellens JSON (`kilder`, `forklaring`, valgfrit `eksempel`) (ADR 0004) | Modellen kan ikke fejlcitere det, den ikke selv skriver. Det er den stærkeste garanti for ordret citat. En hel chunk er én bestemmelse, så den giver mening alene. | Ordret citat |
+| 4.4 | **Few-shot eksempler**: § 22 med eksempel, § 23 der henviser videre, og en afvisning. Alle tre er rigtige chunks, der ikke er facit i testsættet | Viser formatet, et eksempel der holder sig til teksten, og afvisningen i praksis, mere præcist end at beskrive det. | Eksperiment 3: med/uden few-shot |
 | 4.5 | **gpt-6-luna, reasoning effort None, temperature 0** | Opgaven er at gengive, ikke ræsonnere. Temperature 0 giver samme svar på samme spørgsmål (stabilitet). Effort None er hurtigere og billigere. Verificeret 4/12-2026: modellen accepterer temperature, når effort er None. | Eksperiment 4: None mod Low; stabilitet (samme spørgsmål 3 gange) |
+| 4.6 | **Afvisning = tom kildeliste**, med fast tekst fra koden og henvisning til TR/HR (ADR 0004) | Tærsklen kan ikke skille afvisninger ad (3.6), så modellen afgør det. Teksten skrives af koden, så afvisningen aldrig bliver til gode råd. | Korrekt afvisning |
+| 4.7 | **Prompten er dansk hele vejen**, også JSON-nøglerne | Samme ord som cirkulæret og ordlisten, så modellen ikke oversætter mellem instruktion og kilde. | - |
+| 4.8 | **To regler tilføjet efter første live-kørsel**: "§ X" uden bilag betyder overenskomstaftalen (som ADR 0003), og forklaringen nævner bestemmelser ved henvisning, aldrig som "kilde 1" | Ved "Hvad står der i § 13?" citerede modellen også Bilag 7, § 13 og skrev "kilde 1" og "kilde 4" i forklaringen, men brugeren ser aldrig kildernes numre. Med reglerne blev svaret § 13, stk. 1-2 med "stk. 2" i forklaringen. | Korrekt henvisning |
+
+**Første observationer** (`OkBot.Eval ask`, gpt-6-luna, 6/12-2026). Det er stikprøver, ikke evaluering:
+
+- "varsel … af med mig" citerer § 18, stk. 3. "Feriedage" og "barsel som far" citerer § 15 og § 16 med forklaringen, at svaret står i den anden aftale. "Tandlæge" bliver afvist. Det er 1.300-2.800 input-tokens, 20-130 output-tokens og 1-2,5 sekunder pr. svar.
+- "Felten en uge" og "udsendes i 6 måneder" bliver **afvist**, fordi hybridens top-4 ikke indeholder § 13, stk. 2, § 24 eller § 12. Modellen gætter ikke på den forkerte kontekst. Det er den kildetro opførsel, men fejlen ligger i søgningen, og fase 6 skal måle, hvor ofte det sker.
 
 ---
 

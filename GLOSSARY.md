@@ -35,10 +35,14 @@ Den læsbare angivelse af, hvor en chunk står i cirkulæret, fx "Bilag 6, § 8,
 _Undgå_: kildehenvisning, kilde
 
 **Kilde-id**:
-Det id, modellen peger på i sit svar for at angive en chunk. Ikke det samme som henvisningen.
+Det nummer, en chunk har blandt kilderne (de chunks, modellen får som kontekst), og som modellen peger på i sit svar. Ikke det samme som henvisningen.
+
+**Citat**:
+En hel chunks tekst, gengivet ordret i svaret med sin henvisning. Et svar kan have flere citater.
+_Undgå_: uddrag
 
 **Afvisning**:
-Når botten svarer, at noget ikke står i cirkulæret, og henviser videre til TR, HR eller den aftale, cirkulæret henviser til.
+Når botten svarer, at noget ikke står i cirkulæret, uden citater, og henviser til TR eller HR. Henviser cirkulæret selv videre til en anden aftale (fx ferieaftalen), er det et svar med citat af den bestemmelse, ikke en afvisning.
 
 ### Personel
 

@@ -10,7 +10,7 @@ Eksamensprojekt i Programmering af AI.
 | --- | --- |
 | `src/OkBot.Core` | RAG-logikken: chunking, indeksering, søgning og `RagService`. Bruges af både Web og Eval |
 | `src/OkBot.Web` | Blazor Server-appen med MudBlazor, som brugerne chatter i |
-| `src/OkBot.Eval` | Konsolprogram til chunking, indeksering og søgning i cirkulæret og evaluering med testsættet |
+| `src/OkBot.Eval` | Konsolprogram til chunking, indeksering, søgning og svar på spørgsmål og evaluering med testsættet |
 | `tests/OkBot.Tests` | Tests af chunking, indeksering og søgning, bl.a. stikprøver på den rigtige PDF |
 | `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
 | `docker-compose.yml` | PostgreSQL 17 med pgvector |
@@ -74,6 +74,16 @@ dotnet run --project src\OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
 ```
 
 Udskriften viser top-k for semantisk søgning (pgvector), BM25 (i C#) og hybrid (RRF) samt den bedste cosinus-lighed, som tærsklen `MinScore` måler på. Nævner spørgsmålet en paragraf (fx "Bilag 6, § 8"), slås den op direkte og står først med scoren ∞ ([ADR 0003](docs/adr/0003-direkte-opslag-af-henvisninger.md)). Koden ligger i `src/OkBot.Core/Soegning`, og valget af BM25 i C# står i [ADR 0002](docs/adr/0002-bm25-i-csharp.md).
+
+## Svar (generering)
+
+Stil et spørgsmål og få svaret i det faste format: citater, forklaring, eksempel og TR/HR:
+
+```
+dotnet run --project src\OkBot.Eval -- ask "Hvor lang tids varsel skal jeg have, hvis de vil af med mig?"
+```
+
+Modellen får de top-k chunks fra hybrid search nummereret 1 til k og svarer i JSON med de numre, der svarer på spørgsmålet. Koden citerer så hele chunks ordret, så modellen aldrig selv skriver et citat. Er listen tom, er det en afvisning med en fast tekst ([ADR 0004](docs/adr/0004-modellen-peger-koden-citerer.md)). Under svaret står, hvad søgningen fandt, og kaldets tokens og tid. Koden ligger i `src/OkBot.Core/Generering`.
 
 ## Hemmeligheder
 

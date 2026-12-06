@@ -1,0 +1,98 @@
+using System.Text.Json;
+using AiToolkit.Builders;
+using AiToolkit.Contracts;
+using OkBot.Core.Chunking;
+using OkBot.Core.Soegning;
+
+namespace OkBot.Core.Generering;
+
+/// <summary>Bottens svar på ét spørgsmål.</summary>
+/// <param name="Citater">De chunks, modellen pegede på, citeret ordret. Tom ved en afvisning.</param>
+/// <param name="Forklaring">Modellens forklaring. Null ved en afvisning.</param>
+/// <param name="Eksempel">Et eksempel med tal og betingelser fra citaterne. Null, hvis der ikke er et meningsfuldt.</param>
+/// <param name="Soegning">Søgeresultatet, som konteksten blev bygget af.</param>
+/// <param name="Kald">Model, tokens og tid. Null, hvis modellen ikke blev spurgt, fordi søgningen intet fandt.</param>
+public sealed record Svar(
+    IReadOnlyList<Chunk> Citater,
+    string? Forklaring,
+    string? Eksempel,
+    Soegeresultat Soegning,
+    AiResult? Kald)
+{
+    /// <summary>Den faste afvisning. Koden skriver den, ikke modellen, så den aldrig bliver til et gæt (ADR 0004).</summary>
+    public const string Afvisningstekst = "Det kan jeg ikke finde i cirkulæret.";
+
+    /// <summary>Står under hvert svar, også afvisninger: botten fortolker ikke, det gør TR og HR.</summary>
+    public const string SpoergTrHr = "Spørg din tillidsrepræsentant (TR) eller HR, hvis du er i tvivl om, hvad der gælder for dig.";
+
+    /// <summary>En afvisning er et svar uden citater.</summary>
+    public bool Afvist => Citater.Count == 0;
+}
+
+/// <summary>Svarer på et spørgsmål ud fra cirkulæret (ADR 0004).</summary>
+public class RagService(IAiService ai, Soeger soeger, OkBotOptions options)
+{
+    /// <summary>Gengive, ikke ræsonnere (ai-beslutninger 4.5). Fast i fase 4; eksperiment 4 gør den indstillelig.</summary>
+    public const ReasoningEffort Effort = ReasoningEffort.None;
+
+    // Modellens JSON: kilde-id'er (1 til k), forklaring og valgfrit eksempel.
+    private sealed record ModelSvar(List<int> Kilder, string? Forklaring, string? Eksempel);
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    public async Task<Svar> SvarAsync(string spørgsmål, CancellationToken ct = default)
+    {
+        Soegeresultat soegning = await soeger.SoegAsync(spørgsmål);
+
+        // Har tærsklen afvist søgningen, er der ingen kontekst at svare ud fra. Så spørges modellen ikke.
+        if (soegning.Fundne.Count == 0)
+            return new Svar([], null, null, soegning, null);
+
+        // Gengive, ikke ræsonnere: effort None og lav temperatur giver samme svar på samme spørgsmål (ai-beslutninger 4.5).
+        var prompt = new PromptBuilder(options.ChatModel)
+            .WithInstructions(RagPrompt.Instruktioner)
+            .WithReasoningEffort(Effort)
+            .WithTemperature(options.Temperature)
+            .WithMaxOutputTokens(options.MaxOutputTokens);
+        foreach (var (bruger, model) in RagPrompt.FewShot)
+            prompt.AddUserMessage(bruger).AddAssistantMessage(model);
+        AiRequest request = prompt
+            .AddUserMessage(RagPrompt.Brugerbesked(soegning.Fundne, spørgsmål))
+            .AddDeveloperMessage(RagPrompt.Paamindelse)
+            .Build();
+        AiResult kald = await ai.GetResultAsync(request, ct);
+
+        ModelSvar modelSvar = Parse(kald.Text, soegning.Fundne.Count);
+        // Koden citerer hele chunken ud fra kilde-id'et; modellen skriver aldrig selv citatet (ADR 0004).
+        // Samme kilde to gange skader ikke, så dubletter fjernes i stedet for at give en fejl.
+        List<Chunk> citater = modelSvar.Kilder.Distinct().Select(id => soegning.Fundne[id - 1].Chunk).ToList();
+
+        // En tom kildeliste er en afvisning. Modellens tekst smides væk, så afvisningen aldrig bliver til gode råd.
+        if (citater.Count == 0)
+            return new Svar([], null, null, soegning, kald);
+        return new Svar(citater, modelSvar.Forklaring, modelSvar.Eksempel, soegning, kald);
+    }
+
+    /// <summary>
+    /// Læser modellens JSON. Et ugyldigt svar er en fejl, ikke en afvisning, så det bliver synligt i evalueringen
+    /// og ikke prøves igen (ADR 0004).
+    /// </summary>
+    private static ModelSvar Parse(string json, int antalKilder)
+    {
+        ModelSvar? svar;
+        try
+        {
+            svar = JsonSerializer.Deserialize<ModelSvar>(json, JsonOptions);
+        }
+        catch (JsonException e)
+        {
+            throw new InvalidOperationException($"Modellens svar er ikke gyldigt JSON: {json}", e);
+        }
+
+        if (svar?.Kilder is null)
+            throw new InvalidOperationException($"Modellens svar mangler \"kilder\": {json}");
+        if (svar.Kilder.Any(id => id < 1 || id > antalKilder))
+            throw new InvalidOperationException($"Modellen pegede på en kilde, der ikke findes (1 til {antalKilder}): {json}");
+        return svar;
+    }
+}
