@@ -1,4 +1,3 @@
-using AiToolkit.Contracts;
 using OkBot.Core.Indeksering;
 
 namespace OkBot.Tests;
@@ -77,27 +76,5 @@ public class IndekseringTests(DatabaseFixture db) : IClassFixture<DatabaseFixtur
         var cirkulaerer = await Repository.HentCirkulaererAsync();
         Assert.Equal(new DateOnly(2026, 3, 31), cirkulaerer.Single(c => c.Cirkulaere == gammelt).GyldigTil);
         Assert.Equal(139, (await Repository.HentGyldigeChunksAsync()).Count);
-    }
-
-    /// <summary>Returnerer den samme vektor for alle tekster og husker, hvilke tekster den fik.</summary>
-    private sealed class FalskEmbeddingService : IEmbeddingService
-    {
-        public List<string> Tekster { get; } = [];
-        public string Model => "falsk";
-        public int Dimensions => 1536;
-
-        public Task<float[]> EmbedAsync(string text, CancellationToken ct = default)
-        {
-            Tekster.Add(text);
-            return Task.FromResult(Enumerable.Repeat(0.1f, Dimensions).ToArray());
-        }
-
-        public async Task<IReadOnlyList<float[]>> EmbedManyAsync(IReadOnlyList<string> texts, CancellationToken ct = default)
-        {
-            var vektorer = new List<float[]>();
-            foreach (string tekst in texts)
-                vektorer.Add(await EmbedAsync(tekst, ct));
-            return vektorer;
-        }
     }
 }

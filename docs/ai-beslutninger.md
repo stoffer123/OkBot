@@ -43,13 +43,25 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 | 2.4 | **Gyldighed** (`valid_from`/`valid_to`) på dokumentet | Kun gældende regler må komme med i svaret. | Test: samme cirkulære indekseret to gange, den ene version udløbet. Teksterne er identiske, så kun gyldighedsfilteret kan skille dem ad, og søgningen må kun returnere chunks fra den gyldige version |
 | 2.5 | **Genindeksering**: samme `source_url` erstattes; et nyt cirkulære sætter `valid_to` på de ældre, og et ældre cirkulære, der indekseres igen, forbliver udløbet | Uden erstatning ville en ny kørsel give dubletter, og samme bestemmelse ville fylde flere pladser i top-k. Uden automatisk `valid_to` kunne et udløbet cirkulære blive citeret. | Antal chunks efter to kørsler = 139 |
 
-## Fase 3: Søgning (planlagt)
+## Fase 3: Søgning ✅
 
 | # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
 |---|---|---|---|
-| 3.1 | **Hybrid search med RRF** (semantisk + BM25, [ADR 0002](adr/0002-bm25-i-csharp.md)) | Hverdagssprog ("hvornår kan jeg blive fyret?") rammes semantisk, præcise opslag ("§ 2 d") rammes af BM25. BM25 vægter sjældne ord (IDF), så "FN-tillæg" tæller mere end "løn"; det gør PostgreSQL's `ts_rank` ikke. RRF kombinerer rangeringer uden at skulle sammenligne to forskellige score-skalaer. | Eksperiment 1: semantisk / BM25 / hybrid |
-| 3.2 | **top-k** (start 4) | For lav: anden nødvendig bestemmelse mangler. For høj: støj i konteksten, som modellen kan citere forkert fra. | hit@1, hit@3, hit@5 |
-| 3.3 | **Tærskel (MinScore)** | Under tærsklen gives ingen kontekst, og botten afviser i stedet for at svare ud fra noget irrelevant. | Afvisning på "står ikke"-spørgsmål |
+| 3.1 | **Hybrid search med RRF** (semantisk + BM25, [ADR 0002](adr/0002-bm25-i-csharp.md)) | Hverdagssprog ("hvornår kan jeg blive fyret?") rammes semantisk, præcise opslag ("FN-tillæg") rammes af BM25. RRF kombinerer rangeringer uden at skulle sammenligne to forskellige score-skalaer (cosinus 0-1, BM25 0 til ca. 20): hver rangering giver 1 / (60 + plads). K = 60 er standardværdien fra den oprindelige artikel. | Eksperiment 1: semantisk / BM25 / hybrid |
+| 3.2 | **BM25 med k1 = 1,2 og b = 0,75**, IDF = ln(1 + (N − n + 0,5) / (n + 0,5)) | IDF vægter sjældne ord: "fn" står i få chunks og tæller mere end "løn", som står i mange. Det gør PostgreSQL's `ts_rank` ikke. k1 mætter ordfrekvensen, så et ord, der gentages, ikke dominerer. b straffer lange chunks, som ellers ville matche alt. "+ 1" i IDF holder den positiv for meget almindelige ord. | Eksperiment 1 |
+| 3.3 | **Semantisk søgning i pgvector** (`embedding <=> spørgsmål`, cosinus-afstand) | Vektordatabasen gør søgningen, og gyldighedsfilteret står i samme SQL, så et udløbet cirkulære aldrig kommer med (2.4). | Test: udløbet cirkulære findes ikke |
+| 3.4 | **Begge metoder rangerer alle gyldige chunks** før RRF | Med 139 chunks er det billigt, og så er der ingen ekstra parameter for antal kandidater. `EXPLAIN` viser sekventiel scanning + sortering, så søgningen er eksakt; HNSW-indekset (som højst returnerer `ef_search` = 40 rækker) bruges ikke ved så få rækker. Ulempe: BM25's svage fund (et enkelt fælles ord) får også en plads og kan skubbe semantiske fund ned (se observationer). | Eksperiment 1 pr. spørgsmålstype |
+| 3.5 | **top-k = 4** | For lav: anden nødvendig bestemmelse mangler. For høj: støj i konteksten, som modellen kan citere forkert fra. | hit@1, hit@3, hit@5 |
+| 3.6 | **Tærskel (MinScore) på bedste cosinus-lighed**, standard 0 (slået fra) | Under tærsklen gives ingen kontekst, og botten afviser i stedet for at svare ud fra noget irrelevant. Cosinus er et absolut mål (hvor tæt ligger spørgsmålet på den nærmeste chunk); RRF-scoren bygger kun på pladser og kan ikke skelne relevant fra irrelevant. Samme tærskel for alle tre metoder, så eksperiment 1 kun måler rangeringen. | Afvisning på "står ikke"-spørgsmål; tærsklen sættes ud fra testsættet |
+
+**Første observationer** (`OkBot.Eval search`, rigtige embeddings, 6/12-2026). Det er stikprøver, ikke evaluering:
+
+- *"Hvor lang tids varsel skal jeg have, hvis de vil af med mig?"*: semantisk og hybrid har § 18, stk. 3 som nr. 1. BM25 alene har Bilag 8, § 4 som nr. 1 (ordet "varsel").
+- *"Får jeg noget ekstra, når vi ligger i felten en uge?"*: semantisk finder § 12 og § 13, stk. 2. BM25 rammer støj ("uge" i Bilag 7), og i hybrid skubber det de semantiske fund ud af top-4. RRF belønner chunks, der ligger midt i begge lister, frem for chunks, der ligger højt i kun den ene.
+- *"Hvad står der i Bilag 6, § 8?"*: ingen af metoderne finder den. "Bilag 6" står ikke i chunkens tekst, kun i metadata, og hverken embedding eller `tsv` indeholder henvisningen (2.2). Paragrafopslag på tværs af bilag kan derfor ikke findes med den nuværende indeksering.
+- *"Kan jeg få kørsel til tandlægen refunderet?"* (står ikke) har bedste cosinus 0,476, mens felten-spørgsmålet (står i cirkulæret) har 0,485. En cosinus-tærskel kan altså ikke skille dem ad, og afvisningen må i praksis også komme fra prompten i fase 4.
+
+**Paragrafopslag** (åben beslutning): Planen lader BM25 tage præcise opslag som "Hvad står der i Bilag 6, § 8?". Det virker ikke i dag, fordi henvisningen ("Bilag 6") kun står i metadata og hverken er i embeddingen eller i `tsv` (2.2). Tillægsnavne virker, fordi navnet står i overskriften. Muligheder: tilføje henvisningen til `tsv` (kræver ændret skema og genindeksering) eller slå paragrafnumre op direkte i kolonnerne. Afgøres, før testsættet køres i fase 6 (spørgsmål 9 og 12).
 
 ## Fase 4: Generering (planlagt)
 

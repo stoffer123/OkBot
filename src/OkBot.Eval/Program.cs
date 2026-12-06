@@ -7,14 +7,16 @@ using Npgsql;
 using OkBot.Core;
 using OkBot.Core.Chunking;
 using OkBot.Core.Indeksering;
+using OkBot.Core.Soegning;
 using OpenAI.Embeddings;
 using OpenAI.Responses;
 using Pgvector.Npgsql;
 
-// OkBot.Eval: kommandolinjeværktøj til chunking (fase 1), indeksering (fase 2) og evaluering (fase 6).
+// OkBot.Eval: kommandolinjeværktøj til chunking (fase 1), indeksering (fase 2), søgning (fase 3) og evaluering (fase 6).
 //
 //   dotnet run --project src/OkBot.Eval -- chunk data/C20260964109.pdf [chunks.json]
 //   dotnet run --project src/OkBot.Eval -- index data/C20260964109.pdf --titel "CIR1H nr. 9641" --url <link> --fra 2026-04-01
+//   dotnet run --project src/OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
 //   dotnet run --project src/OkBot.Eval -- eval <sti-til-testsæt>
 
 // ---------- Opsætning ----------
@@ -49,13 +51,17 @@ switch (command)
         await Index(args);
         break;
 
+    case "search":
+        await Search(args.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler spørgsmålet."));
+        break;
+
     case "eval":
         // TODO (fase 6): kør testsættet gennem RagService og skriv resultaterne til en CSV.
         Console.WriteLine("eval er ikke lavet endnu.");
         break;
 
     default:
-        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | eval <testsæt>");
+        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | search \"<spørgsmål>\" | eval <testsæt>");
         Console.WriteLine($"Chatmodel: {options.ChatModel}, embeddingmodel: {options.EmbeddingModel}, top-k: {options.TopK}");
         break;
 }
@@ -73,9 +79,7 @@ async Task Index(string[] argumenter)
     string pdf = argumenter.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler stien til PDF'en.");
     var cirkulaere = new Cirkulaere(Argument("--titel"), Argument("--url"), DateOnly.ParseExact(Argument("--fra"), "yyyy-MM-dd"));
 
-    var builder = new NpgsqlDataSourceBuilder(ConnectionString());
-    builder.UseVector();
-    await using NpgsqlDataSource dataSource = builder.Build();
+    await using NpgsqlDataSource dataSource = CreateDataSource();
     var repository = new ChunkRepository(dataSource);
     var embeddings = new OpenAiEmbeddingService(new EmbeddingClient(options.EmbeddingModel, ApiKey()));
 
@@ -84,6 +88,34 @@ async Task Index(string[] argumenter)
     Console.WriteLine($"{(await repository.HentGyldigeChunksAsync()).Count} gyldige chunks i databasen.");
     foreach (var (c, gyldigTil) in await repository.HentCirkulaererAsync())
         Console.WriteLine($"  {c.Titel,-16} gælder {c.GyldigFra:yyyy-MM-dd} til {(gyldigTil is null ? "nu" : $"{gyldigTil:yyyy-MM-dd}")}  {c.SourceUrl}");
+}
+
+// Søger med alle tre metoder og viser top-k for hver, så de kan sammenlignes (eksperiment 1).
+async Task Search(string spørgsmål)
+{
+    await using NpgsqlDataSource dataSource = CreateDataSource();
+    var embeddings = new OpenAiEmbeddingService(new EmbeddingClient(options.EmbeddingModel, ApiKey()));
+    Soeger soeger = await Soeger.OpretAsync(embeddings, new ChunkRepository(dataSource), options);
+
+    foreach (Soegemetode metode in Enum.GetValues<Soegemetode>())
+    {
+        Soegeresultat resultat = await soeger.SoegAsync(spørgsmål, metode);
+        Console.WriteLine($"{metode} (bedste cosinus-lighed {resultat.BedsteLighed:F3}, tærskel {options.MinScore:F3}):");
+        if (resultat.Fundne.Count == 0)
+            Console.WriteLine("  Ingen fund: det kan jeg ikke finde i cirkulæret.");
+        foreach (Fund fund in resultat.Fundne)
+        {
+            string tekst = fund.Chunk.Tekst.ReplaceLineEndings(" ");
+            Console.WriteLine($"  {fund.Score,7:F4}  {fund.Chunk.Henvisning,-40} {tekst[..Math.Min(70, tekst.Length)]}");
+        }
+    }
+}
+
+NpgsqlDataSource CreateDataSource()
+{
+    var builder = new NpgsqlDataSourceBuilder(ConnectionString());
+    builder.UseVector();
+    return builder.Build();
 }
 
 // Læser PDF'en, chunker den og skriver chunks til en JSON-fil, så de kan tjekkes i hånden.

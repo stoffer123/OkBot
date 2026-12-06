@@ -1,4 +1,5 @@
 using Npgsql;
+using NpgsqlTypes;
 using OkBot.Core.Chunking;
 using Pgvector;
 
@@ -88,34 +89,87 @@ public class ChunkRepository(NpgsqlDataSource dataSource)
     }
 
     /// <summary>
-    /// Henter alle chunks fra cirkulærer, der gælder i dag. Et udløbet cirkulære må aldrig citeres
-    /// (ai-beslutninger 2.4), så filteret ligger her og ikke hos den, der kalder.
+    /// SQL-betingelsen for, at en chunk står i et cirkulære, der gælder i dag. Et udløbet cirkulære må aldrig
+    /// citeres (ai-beslutninger 2.4), så filteret ligger her og bruges af alle forespørgsler, der finder chunks.
     /// </summary>
-    public async Task<IReadOnlyList<Chunk>> HentGyldigeChunksAsync()
+    private const string GyldigtCirkulaere =
+        "d.valid_from <= current_date AND (d.valid_to IS NULL OR d.valid_to >= current_date)";
+
+    /// <summary>Henter alle chunks fra cirkulærer, der gælder i dag.</summary>
+    public async Task<IReadOnlyList<Chunk>> HentGyldigeChunksAsync() =>
+        (await HentGyldigeChunksMedTermerAsync()).Select(c => c.Chunk).ToList();
+
+    /// <summary>
+    /// Henter alle gyldige chunks med deres id og ordstammer, så BM25 kan regnes i C# (ADR 0002).
+    /// Ordstammerne kommer fra kolonnen <c>tsv</c>: ordstamme → antal forekomster i chunken.
+    /// </summary>
+    public async Task<IReadOnlyList<(int Id, Chunk Chunk, IReadOnlyDictionary<string, int> Termer)>> HentGyldigeChunksMedTermerAsync()
     {
         await using var cmd = dataSource.CreateCommand(
-            """
-            SELECT c.bilag, c.kapitel, c.paragraf, c.stk, c.side, c.overskrift, c.tekst
+            $"""
+            SELECT c.id, c.bilag, c.kapitel, c.paragraf, c.stk, c.side, c.overskrift, c.tekst, c.tsv
             FROM chunks c
             JOIN documents d ON d.id = c.document_id
-            WHERE d.valid_from <= current_date
-              AND (d.valid_to IS NULL OR d.valid_to >= current_date)
+            WHERE {GyldigtCirkulaere}
             ORDER BY c.id
             """);
         await using var reader = await cmd.ExecuteReaderAsync();
 
-        var chunks = new List<Chunk>();
+        var chunks = new List<(int, Chunk, IReadOnlyDictionary<string, int>)>();
         while (await reader.ReadAsync())
         {
-            chunks.Add(new Chunk(
-                reader.IsDBNull(0) ? null : reader.GetString(0),
+            var chunk = new Chunk(
                 reader.IsDBNull(1) ? null : reader.GetString(1),
                 reader.IsDBNull(2) ? null : reader.GetString(2),
                 reader.IsDBNull(3) ? null : reader.GetString(3),
-                reader.GetInt32(4),
-                reader.IsDBNull(5) ? null : reader.GetString(5),
-                reader.GetString(6)));
+                reader.IsDBNull(4) ? null : reader.GetString(4),
+                reader.GetInt32(5),
+                reader.IsDBNull(6) ? null : reader.GetString(6),
+                reader.GetString(7));
+
+            // Hver ordstamme i en tsvector har en liste af positioner; antallet er ordets frekvens i chunken.
+            var termer = reader.GetFieldValue<NpgsqlTsVector>(8).ToDictionary(l => l.Text, l => l.Count);
+
+            chunks.Add((reader.GetInt32(0), chunk, termer));
         }
         return chunks;
+    }
+
+    /// <summary>
+    /// Semantisk søgning: rangerer alle gyldige chunks efter cosinus-lighed med <paramref name="vektor"/>, bedste først.
+    /// </summary>
+    /// <remarks>
+    /// <c>&lt;=&gt;</c> er pgvectors cosinus-afstand (0 = samme retning, 2 = modsat). Lighed = 1 - afstand.
+    /// Alle chunks rangeres, så RRF får hele rangeringen; med 139 chunks er det billigt og præcist.
+    /// </remarks>
+    public async Task<IReadOnlyList<(int Id, double Lighed)>> RangerSemantiskAsync(float[] vektor)
+    {
+        await using var cmd = dataSource.CreateCommand(
+            $"""
+            SELECT c.id, 1 - (c.embedding <=> $1)
+            FROM chunks c
+            JOIN documents d ON d.id = c.document_id
+            WHERE {GyldigtCirkulaere}
+            ORDER BY c.embedding <=> $1
+            """);
+        cmd.Parameters.Add(new() { Value = new Vector(vektor) });
+        await using var reader = await cmd.ExecuteReaderAsync();
+
+        var rangering = new List<(int, double)>();
+        while (await reader.ReadAsync())
+            rangering.Add((reader.GetInt32(0), reader.GetDouble(1)));
+        return rangering;
+    }
+
+    /// <summary>
+    /// Laver ordstammer af en tekst med samme danske stemming som kolonnen <c>tsv</c>,
+    /// så spørgsmål og chunks bruger præcis de samme stammer (ADR 0002).
+    /// </summary>
+    public async Task<IReadOnlyList<string>> StemAsync(string tekst)
+    {
+        await using var cmd = dataSource.CreateCommand("SELECT to_tsvector('danish', $1)");
+        cmd.Parameters.Add(new() { Value = tekst });
+        var tsv = (NpgsqlTsVector)(await cmd.ExecuteScalarAsync())!;
+        return tsv.Select(l => l.Text).ToList();
     }
 }

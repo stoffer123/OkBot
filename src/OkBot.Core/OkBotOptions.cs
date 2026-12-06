@@ -22,8 +22,8 @@ public class OkBotOptions
     public int TopK { get; set; } = 4;
 
     /// <summary>
-    /// Laveste score for bedste match. Er den lavere, svarer OkBot "det kan jeg ikke finde".
-    /// Sættes ud fra testsættet i fase 6.
+    /// Laveste cosinus-lighed mellem spørgsmålet og den nærmeste chunk. Er den lavere, svarer OkBot
+    /// "det kan jeg ikke finde". 0 = slået fra. Sættes ud fra testsættet i fase 6.
     /// </summary>
     public double MinScore { get; set; } = 0.0;
 

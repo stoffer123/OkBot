@@ -10,8 +10,8 @@ Eksamensprojekt i Programmering af AI.
 | --- | --- |
 | `src/OkBot.Core` | RAG-logikken: chunking, indeksering, søgning og `RagService`. Bruges af både Web og Eval |
 | `src/OkBot.Web` | Blazor Server-appen med MudBlazor, som brugerne chatter i |
-| `src/OkBot.Eval` | Konsolprogram til chunking og indeksering af cirkulæret og evaluering med testsættet |
-| `tests/OkBot.Tests` | Tests af chunkingen, bl.a. stikprøver på den rigtige PDF |
+| `src/OkBot.Eval` | Konsolprogram til chunking, indeksering og søgning i cirkulæret og evaluering med testsættet |
+| `tests/OkBot.Tests` | Tests af chunking, indeksering og søgning, bl.a. stikprøver på den rigtige PDF |
 | `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
 | `docker-compose.yml` | PostgreSQL 17 med pgvector |
 
@@ -65,6 +65,16 @@ Databasetestene starter selv en midlertidig PostgreSQL med Testcontainers, så D
 
 Strategien står i [ADR 0001](docs/adr/0001-chunking-strategi.md). Alle valg, der påvirker svarkvaliteten, er samlet i [AI-beslutninger](docs/ai-beslutninger.md). Koden ligger i `src/OkBot.Core/Chunking`.
 
+## Søgning (hybrid search)
+
+Søg i det indekserede cirkulære med alle tre metoder på én gang, så de kan sammenlignes:
+
+```
+dotnet run --project src\OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
+```
+
+Udskriften viser top-k for semantisk søgning (pgvector), BM25 (i C#) og hybrid (RRF) samt den bedste cosinus-lighed, som tærsklen `MinScore` måler på. Koden ligger i `src/OkBot.Core/Soegning`, og valget af BM25 i C# står i [ADR 0002](docs/adr/0002-bm25-i-csharp.md).
+
 ## Hemmeligheder
 
 API-nøglen og database-passwordet ligger aldrig i koden eller i `appsettings.json`:
@@ -84,7 +94,7 @@ Modelnavne og søgeparametre står i sektionen `OkBot` i `appsettings.json`, så
 | `ChatModel` | `gpt-6-luna` | Modellen, der skriver forklaringen |
 | `EmbeddingModel` | `text-embedding-3-small` | Skal passe til `vector(1536)` i skemaet |
 | `TopK` | 4 | Antal chunks, der sendes til modellen |
-| `MinScore` | 0.0 | Laveste score, før OkBot svarer "det kan jeg ikke finde" |
+| `MinScore` | 0.0 | Laveste cosinus-lighed for bedste match, før OkBot svarer "det kan jeg ikke finde". 0 = slået fra |
 | `Temperature` | 0.0 | Bruges med reasoning effort "none" |
 | `MaxOutputTokens` | 1500 | Øvre grænse for svarets længde |
 
