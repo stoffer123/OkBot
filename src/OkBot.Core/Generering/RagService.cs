@@ -32,9 +32,6 @@ public sealed record Svar(
 /// <summary>Svarer på et spørgsmål ud fra cirkulæret (ADR 0004).</summary>
 public class RagService(IAiService ai, Soeger soeger, OkBotOptions options)
 {
-    /// <summary>Gengive, ikke ræsonnere (ai-beslutninger 4.5). Fast i fase 4; eksperiment 4 gør den indstillelig.</summary>
-    public const ReasoningEffort Effort = ReasoningEffort.None;
-
     // Modellens JSON: kilde-id'er (1 til k), forklaring og valgfrit eksempel.
     private sealed record ModelSvar(List<int> Kilder, string? Forklaring, string? Eksempel);
 
@@ -51,11 +48,15 @@ public class RagService(IAiService ai, Soeger soeger, OkBotOptions options)
         // Gengive, ikke ræsonnere: effort None og lav temperatur giver samme svar på samme spørgsmål (ai-beslutninger 4.5).
         var prompt = new PromptBuilder(options.ChatModel)
             .WithInstructions(RagPrompt.Instruktioner)
-            .WithReasoningEffort(Effort)
-            .WithTemperature(options.Temperature)
+            .WithReasoningEffort(options.ReasoningEffort)
             .WithMaxOutputTokens(options.MaxOutputTokens);
-        foreach (var (bruger, model) in RagPrompt.FewShot)
-            prompt.AddUserMessage(bruger).AddAssistantMessage(model);
+        // Modellen tager kun temperatur ved effort None. Ved Low bruges modellens standard (eksperiment 4).
+        if (options.ReasoningEffort == ReasoningEffort.None)
+            prompt.WithTemperature(options.Temperature);
+        // Few-shot kan slås fra, så eksperiment 3 kan måle, hvad eksemplerne gør.
+        if (options.BrugFewShot)
+            foreach (var (bruger, model) in RagPrompt.FewShot)
+                prompt.AddUserMessage(bruger).AddAssistantMessage(model);
         AiRequest request = prompt
             .AddUserMessage(RagPrompt.Brugerbesked(soegning.Fundne, spørgsmål))
             .AddDeveloperMessage(RagPrompt.Paamindelse)

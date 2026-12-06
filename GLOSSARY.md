@@ -47,6 +47,21 @@ Bottens egne ord om, hvad citaterne siger, evt. med et eksempel. Vises markeret 
 **Afvisning**:
 Når botten svarer, at noget ikke står i cirkulæret, uden citater, og henviser til TR eller HR. Henviser cirkulæret selv videre til en anden aftale (fx ferieaftalen), er det et svar med citat af den bestemmelse, ikke en afvisning.
 
+### Evaluering
+
+**Testsæt**:
+De faste spørgsmål, botten måles på, hvert med type og facit. Skrevet før søgningen blev bygget.
+
+**Facit**:
+De henvisninger, et testspørgsmål forventer, at botten finder og citerer. Et spørgsmål, der ikke står i cirkulæret, har intet facit.
+_Undgå_: forventet paragraf, rigtigt svar
+
+**Blok**:
+En fast tekstblok på 500 tegn, skåret uden hensyn til bestemmelserne. Findes kun i eksperimentet med chunking, som alternativet til chunks; botten bruger aldrig blokke.
+
+**Hovedkørsel**:
+Evalueringen med bottens egne indstillinger, som eksperimenterne sammenlignes med.
+
 ### Personel
 
 **Ufaglært konstabel**:

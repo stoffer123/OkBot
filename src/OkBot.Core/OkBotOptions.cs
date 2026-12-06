@@ -1,3 +1,5 @@
+using AiToolkit.Contracts;
+
 namespace OkBot.Core;
 
 /// <summary>
@@ -23,12 +25,22 @@ public class OkBotOptions
 
     /// <summary>
     /// Laveste cosinus-lighed mellem spørgsmålet og den nærmeste chunk. Er den lavere, svarer OkBot
-    /// "det kan jeg ikke finde". 0 = slået fra. Sættes ud fra testsættet i fase 6.
+    /// "det kan jeg ikke finde". 0 = slået fra. Den bliver på 0: tærsklen kan ikke skille spørgsmål, der ikke står
+    /// i cirkulæret, fra hverdagssprog, så afvisningen kommer fra prompten (ai-beslutninger 3.6).
     /// </summary>
     public double MinScore { get; set; } = 0.0;
 
-    /// <summary>Temperatur til modellen, når reasoning effort er "none".</summary>
+    /// <summary>Gengive, ikke ræsonnere: None (ai-beslutninger 4.5). Eksperiment 4 sætter den til Low.</summary>
+    public ReasoningEffort ReasoningEffort { get; set; } = ReasoningEffort.None;
+
+    /// <summary>
+    /// Temperatur til modellen. Bruges kun, når <see cref="ReasoningEffort"/> er None, fordi modellen ikke tager
+    /// temperatur ved andre værdier (ai-beslutninger 4.5, eksperiment 4).
+    /// </summary>
     public float Temperature { get; set; } = 0f;
+
+    /// <summary>Om prompten har de tre few-shot eksempler med (ai-beslutninger 4.4). Eksperiment 3 slår dem fra.</summary>
+    public bool BrugFewShot { get; set; } = true;
 
     /// <summary>Øvre grænse for svarets længde i tokens.</summary>
     public int MaxOutputTokens { get; set; } = 1500;

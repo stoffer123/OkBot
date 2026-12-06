@@ -1,3 +1,5 @@
+using System.Text;
+
 namespace OkBot.Core.Chunking;
 
 /// <summary>
@@ -28,4 +30,47 @@ public static class Chunker
         }
         return chunks;
     }
+
+    /// <summary>Blokkenes størrelse i eksperiment 2 (ai-beslutninger, Evaluering).</summary>
+    public const int BlokStoerrelse = 500;
+
+    /// <summary>
+    /// Skærer teksten i faste blokke uden overlap og uden hensyn til bestemmelserne. Findes kun til eksperiment 2,
+    /// hvor blokke sammenlignes med chunks; botten bruger aldrig blokke.
+    /// </summary>
+    /// <remarks>
+    /// Blokkene skæres af chunkenes tekst i samme rækkefølge, så programmet ved, hvilke chunks hver blok rører.
+    /// En blok har ingen henvisning, og det er netop dens svaghed.
+    /// </remarks>
+    public static IReadOnlyList<Blok> Blokke(IReadOnlyList<Chunk> chunks, int stoerrelse = BlokStoerrelse)
+    {
+        // Al teksten i ét stykke, med hver chunks start og slut.
+        var tekst = new StringBuilder();
+        var placeringer = new List<(int Start, int Slut, Chunk Chunk)>();
+        foreach (Chunk c in chunks)
+        {
+            if (tekst.Length > 0)
+                tekst.Append('\n');
+            placeringer.Add((tekst.Length, tekst.Length + c.Tekst.Length, c));
+            tekst.Append(c.Tekst);
+        }
+        string alt = tekst.ToString();
+
+        var blokke = new List<Blok>();
+        for (int start = 0; start < alt.Length; start += stoerrelse)
+        {
+            int slut = Math.Min(start + stoerrelse, alt.Length);
+            // Gavmild regel: en blok rører en chunk, hvis de har mindst ét tegn fælles.
+            var rørte = placeringer.Where(p => p.Start < slut && start < p.Slut).Select(p => p.Chunk).ToList();
+            int side = rørte.FirstOrDefault()?.Side ?? blokke[^1].Chunk.Side;
+            blokke.Add(new Blok(new Chunk(null, null, null, null, side, null, alt[start..slut]),
+                rørte.Select(c => c.Henvisning).ToList()));
+        }
+        return blokke;
+    }
 }
+
+/// <summary>En fast tekstblok (eksperiment 2) og henvisningerne på de chunks, den rører.</summary>
+/// <param name="Chunk">Blokken som chunk, så den kan indekseres og søges i som alle andre. Kun tekst og side er sat.</param>
+/// <param name="Henvisninger">Henvisningerne på de chunks, blokken har mindst ét tegn fælles med.</param>
+public sealed record Blok(Chunk Chunk, IReadOnlyList<string> Henvisninger);

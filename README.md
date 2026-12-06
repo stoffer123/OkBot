@@ -11,7 +11,9 @@ Eksamensprojekt i Programmering af AI.
 | `src/OkBot.Core` | RAG-logikken: chunking, indeksering, søgning og `RagService`. Bruges af både Web og Eval |
 | `src/OkBot.Web` | Blazor Server-appen med MudBlazor, som brugerne chatter i |
 | `src/OkBot.Eval` | Konsolprogram til chunking, indeksering, søgning og svar på spørgsmål og evaluering med testsættet |
-| `tests/OkBot.Tests` | Tests af chunking, indeksering og søgning, bl.a. stikprøver på den rigtige PDF |
+| `tests/OkBot.Tests` | Tests af chunking, indeksering, søgning, generering og evalueringens mål, bl.a. stikprøver på den rigtige PDF |
+| `data/testsaet.csv` | Testsættet: spørgsmål, type og facit |
+| `resultater/` | Én CSV pr. evalueringskørsel. Det er projektets empiri |
 | `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
 | `docker-compose.yml` | PostgreSQL 17 med pgvector |
 
@@ -89,6 +91,44 @@ Modellen får de top-k chunks fra hybrid search nummereret 1 til k og svarer i J
 
 `OkBot.Web` er en Blazor Server-app. Den kalder samme `RagService` som konsolprogrammet, og nøglen bliver på serveren. Chatvinduet (`ChatWindow<TReply>`) og citatboksen (`Citation`) kommer fra `AiToolkit.Blazor` i AiToolkit-repoet ved siden af. `SvarVisning` viser citaterne ordret med henvisning og side, forklaringen markeret som OkBots ord og TR/HR nederst (ai-beslutninger 5.1). Søgeren bygges ved opstart, så databasen skal køre, før appen startes. Hvert spørgsmål giver én log-linje i konsollen.
 
+## Evaluering
+
+Evalueringen kører testsættet og skriver én række pr. spørgsmål til `resultater/<dato-tid>.csv` og et sammendrag i konsollen:
+
+```
+dotnet run --project src\OkBot.Eval -- eval
+```
+
+For hvert spørgsmål søger den med alle tre metoder (hit@4, recall@4, plads) og spørger modellen 3 gange (citater mod facit, afvisning, stabilitet, tokens og tid). Et ugyldigt modelsvar bliver en række med "fejl", og kørslen fortsætter. Kolonnen "forklaring (1-3)" udfyldes i hånden i hovedkørslen. Målene og eksperimenterne er forklaret i [AI-beslutninger](docs/ai-beslutninger.md#evaluering-fase-6-sådan-vises-det-at-valgene-virker), og beregningerne ligger i `src/OkBot.Core/Evaluering`.
+
+Hvert eksperiment ændrer én indstilling med en miljøvariabel. CSV-filen viser indstillingerne i hver række:
+
+| Kørsel | Miljøvariabel | Kommando |
+| --- | --- | --- |
+| Hovedkørsel | ingen | `eval` |
+| Eksperiment 3: uden few-shot | `$env:OkBot__BrugFewShot = "false"` | `eval` |
+| Eksperiment 4a: temperatur 1 | `$env:OkBot__Temperature = "1"` | `eval` |
+| Eksperiment 4b: effort Low | `$env:OkBot__ReasoningEffort = "Low"` | `eval` |
+| Eksperiment 2: faste blokke | `$env:ConnectionStrings__OkBot = "...;Database=okbot_blokke;..."` | `eval --blokke` |
+
+Eksperiment 1 (semantisk / BM25 / hybrid) er med i alle kørsler. Fjern variablen igen efter kørslen, fx `Remove-Item Env:OkBot__BrugFewShot`, ellers gælder den også for den næste.
+
+**Eksperiment 2** bruger sin egen database, så de rigtige chunks aldrig erstattes af blokke. Opret den én gang:
+
+```
+docker exec okbot-db psql -U okbot -d okbot -c "CREATE DATABASE okbot_blokke"
+docker exec okbot-db psql -U okbot -d okbot_blokke -f /docker-entrypoint-initdb.d/01-schema.sql
+```
+
+Indeksér så blokkene og kør evalueringen mod den (`index --blokke` nægter at køre mod en database, der ikke hedder noget med "blokke"):
+
+```
+$env:ConnectionStrings__OkBot = "Host=localhost;Port=5432;Database=okbot_blokke;Username=okbot;Password=<password fra .env>"
+dotnet run --project src\OkBot.Eval -- index data\C20260964109.pdf --titel "CIR1H nr. 9641" --url https://www.retsinformation.dk/eli/retsinfo/2026/9641 --fra 2026-04-01 --blokke
+dotnet run --project src\OkBot.Eval -- eval --blokke
+Remove-Item Env:ConnectionStrings__OkBot
+```
+
 ## Hemmeligheder
 
 API-nøglen og database-passwordet ligger aldrig i koden eller i `appsettings.json`:
@@ -108,8 +148,10 @@ Modelnavne og søgeparametre står i sektionen `OkBot` i `appsettings.json`, så
 | `ChatModel` | `gpt-6-luna` | Modellen, der skriver forklaringen |
 | `EmbeddingModel` | `text-embedding-3-small` | Skal passe til `vector(1536)` i skemaet |
 | `TopK` | 4 | Antal chunks, der sendes til modellen |
-| `MinScore` | 0.0 | Laveste cosinus-lighed for bedste match, før OkBot svarer "det kan jeg ikke finde". 0 = slået fra |
-| `Temperature` | 0.0 | Bruges med reasoning effort "none" |
+| `MinScore` | 0.0 | Laveste cosinus-lighed for bedste match, før OkBot svarer "det kan jeg ikke finde". 0 = slået fra, og den bliver slået fra (ai-beslutninger 3.6) |
+| `ReasoningEffort` | `None` | Modellens reasoning effort. Eksperiment 4 bruger `Low` |
+| `Temperature` | 0.0 | Bruges kun med reasoning effort `None` |
+| `BrugFewShot` | `true` | Om prompten har few-shot eksemplerne. Eksperiment 3 slår dem fra |
 | `MaxOutputTokens` | 1500 | Øvre grænse for svarets længde |
 
 ## Nulstil databasen

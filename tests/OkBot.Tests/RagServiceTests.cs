@@ -157,4 +157,30 @@ public class RagServiceTests(DatabaseFixture db) : IClassFixture<DatabaseFixture
             .ToArray();
         Assert.Equal([1, 1, 0], antalKilder);
     }
+
+    [Fact]
+    public async Task Effort_low_sender_ingen_temperatur()
+    {
+        // Modellen tager kun temperatur ved effort None, så eksperiment 4 kører Low uden (ai-beslutninger 4.5).
+        var ai = new FalskAiService("""{"kilder": [1], "forklaring": "…", "eksempel": null}""");
+        RagService rag = await OpretRagService(ai, new OkBotOptions { ReasoningEffort = ReasoningEffort.Low, Temperature = 0f });
+
+        await rag.SvarAsync(Paragraf13);
+
+        AiRequest request = Assert.Single(ai.Requests);
+        Assert.Equal(ReasoningEffort.Low, request.ReasoningEffort);
+        Assert.Null(request.Temperature);
+    }
+
+    [Fact]
+    public async Task Uden_few_shot_er_der_kun_spoergsmaalet_og_paamindelsen()
+    {
+        // Eksperiment 3 slår eksemplerne fra og holder resten af prompten fast.
+        var ai = new FalskAiService("""{"kilder": [1], "forklaring": "…", "eksempel": null}""");
+        RagService rag = await OpretRagService(ai, new OkBotOptions { BrugFewShot = false });
+
+        await rag.SvarAsync(Paragraf13);
+
+        Assert.Equal([ChatRole.User, ChatRole.Developer], ai.Requests[0].Messages.Select(m => m.Role));
+    }
 }

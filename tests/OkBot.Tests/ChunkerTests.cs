@@ -31,6 +31,21 @@ public class ChunkerTests
     }
 
     [Fact]
+    public void Blokke_skaeres_uden_hensyn_til_bestemmelserne_og_kender_de_chunks_de_roerer()
+    {
+        // § 1 er 6 tegn, § 2 er 3 tegn; samlet "aaaaaa\nbbb" = 10 tegn, skåret i blokke på 4.
+        Chunk Paragraf(string nr, string tekst) => new(null, "1", nr, null, int.Parse(nr), null, tekst);
+        var blokke = Chunker.Blokke([Paragraf("1", "aaaaaa"), Paragraf("2", "bbb")], stoerrelse: 4);
+
+        Assert.Equal(["aaaa", "aa\nb", "bb"], blokke.Select(b => b.Chunk.Tekst));
+        Assert.Equal(["§ 1"], blokke[0].Henvisninger);
+        Assert.Equal(["§ 1", "§ 2"], blokke[1].Henvisninger); // blokken skærer på tværs af to bestemmelser
+        Assert.Equal(["§ 2"], blokke[2].Henvisninger);
+        Assert.Equal([1, 1, 2], blokke.Select(b => b.Chunk.Side));
+        Assert.All(blokke, b => Assert.Null(b.Chunk.Paragraf)); // en blok har ingen henvisning
+    }
+
+    [Fact]
     public void Lang_paragraf_uden_stykker_deles_ikke()
     {
         var chunks = Chunker.Chunk([Paragraf(new string('a', 100))], maxChars: 50);
