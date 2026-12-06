@@ -41,6 +41,9 @@ Det nummer, en chunk har blandt kilderne (de chunks, modellen får som kontekst)
 En hel chunks tekst, gengivet ordret i svaret med sin henvisning. Et svar kan have flere citater.
 _Undgå_: uddrag
 
+**Forklaring**:
+Bottens egne ord om, hvad citaterne siger, evt. med et eksempel. Vises markeret for sig, så den ikke forveksles med cirkulærets ord.
+
 **Afvisning**:
 Når botten svarer, at noget ikke står i cirkulæret, uden citater, og henviser til TR eller HR. Henviser cirkulæret selv videre til en anden aftale (fx ferieaftalen), er det et svar med citat af den bestemmelse, ikke en afvisning.
 

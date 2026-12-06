@@ -1,4 +1,6 @@
 @page "/"
+@inject RagService Rag
+@inject ILogger<Home> Logger
 
 <PageTitle>OkBot</PageTitle>
 
@@ -8,8 +10,34 @@
     og henviser til kilden.
 </MudText>
 
-<MudAlert Severity="Severity.Info" Dense="true">
+<MudAlert Severity="Severity.Info" Dense="true" Class="mb-4">
     Skriv ikke personoplysninger i dine spørgsmål.
 </MudAlert>
 
-@* TODO (fase 5): chatvinduet og svarkomponenten fra komponentbiblioteket kommer her. *@
+<ChatWindow TReply="Svar" Send="SvarAsync"
+            EmptyText="Spørg fx: Hvor lang tids varsel skal jeg have, hvis de vil af med mig?">
+    <ReplyTemplate Context="svar">
+        <SvarVisning Svar="svar" />
+    </ReplyTemplate>
+</ChatWindow>
+
+@code {
+    // Hvert spørgsmål går alene gennem RagService, uden historik (ai-beslutninger 5.2).
+    private async Task<Svar> SvarAsync(string spørgsmål, CancellationToken ct)
+    {
+        Svar svar = await Rag.SvarAsync(spørgsmål, ct);
+
+        // Én log-linje pr. spørgsmål til fejlfinding (ai-beslutninger 5.3). Intet gemmes i databasen.
+        Logger.LogInformation(
+            "Spørgsmål {Spørgsmål} | hentet {Hentet} | citeret {Citeret} | afvist {Afvist} | {InputTokens} ind, {OutputTokens} ud, {Sekunder:F1} s",
+            spørgsmål,
+            // Semikolon, fordi henvisningerne selv indeholder komma ("Bilag 7, § 10, stk. 3").
+            string.Join("; ", svar.Soegning.Fundne.Select(f => f.Chunk.Henvisning)),
+            string.Join("; ", svar.Citater.Select(c => c.Henvisning)),
+            svar.Afvist,
+            svar.Kald?.Usage.InputTokens,
+            svar.Kald?.Usage.OutputTokens,
+            svar.Kald?.Duration.TotalSeconds);
+        return svar;
+    }
+}

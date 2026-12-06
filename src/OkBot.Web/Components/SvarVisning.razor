@@ -1,0 +1,38 @@
+@*
+    Viser ét svar i det faste format (ai-beslutninger 5.1): citaterne ordret i hver sin boks med henvisning og side,
+    forklaring og eksempel markeret som OkBots ord, og TR/HR nederst. En afvisning har kun afvisningsteksten.
+*@
+
+@if (Svar.Afvist)
+{
+    <MudText Typo="Typo.body1">@Svar.Afvisningstekst</MudText>
+}
+else
+{
+    @foreach (var citat in Svar.Citater)
+    {
+        <Citation Text="@citat.Tekst" Reference="@($"{citat.Henvisning} · side {citat.Side}")" />
+    }
+
+    @* Modellen kan i princippet udelade forklaringen; så tegnes ingen tom boks med label. *@
+    @if (Svar.Forklaring is not null || Svar.Eksempel is not null)
+    {
+        <MudAlert Severity="Severity.Info" Dense="true" NoIcon="true" Class="mt-2">
+            <MudText Typo="Typo.overline">Forklaring (OkBots ord, ikke cirkulærets)</MudText>
+            @if (Svar.Forklaring is not null)
+            {
+                <MudText Typo="Typo.body2">@Svar.Forklaring</MudText>
+            }
+            @if (Svar.Eksempel is not null)
+            {
+                <MudText Typo="Typo.body2" Class="mt-2"><b>Eksempel:</b> @Svar.Eksempel</MudText>
+            }
+        </MudAlert>
+    }
+}
+
+<MudText Typo="Typo.caption" Class="mt-2 d-block mud-text-secondary">@Svar.SpoergTrHr</MudText>
+
+@code {
+    [Parameter, EditorRequired] public Svar Svar { get; set; } = default!;
+}

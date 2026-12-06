@@ -85,6 +85,10 @@ dotnet run --project src\OkBot.Eval -- ask "Hvor lang tids varsel skal jeg have,
 
 Modellen får de top-k chunks fra hybrid search nummereret 1 til k og svarer i JSON med de numre, der svarer på spørgsmålet. Koden citerer så hele chunks ordret, så modellen aldrig selv skriver et citat. Er listen tom, er det en afvisning med en fast tekst ([ADR 0004](docs/adr/0004-modellen-peger-koden-citerer.md)). Under svaret står, hvad søgningen fandt, og kaldets tokens og tid. Koden ligger i `src/OkBot.Core/Generering`.
 
+## Brugerflade
+
+`OkBot.Web` er en Blazor Server-app. Den kalder samme `RagService` som konsolprogrammet, og nøglen bliver på serveren. Chatvinduet (`ChatWindow<TReply>`) og citatboksen (`Citation`) kommer fra `AiToolkit.Blazor` i AiToolkit-repoet ved siden af. `SvarVisning` viser citaterne ordret med henvisning og side, forklaringen markeret som OkBots ord og TR/HR nederst (ai-beslutninger 5.1). Søgeren bygges ved opstart, så databasen skal køre, før appen startes. Hvert spørgsmål giver én log-linje i konsollen.
+
 ## Hemmeligheder
 
 API-nøglen og database-passwordet ligger aldrig i koden eller i `appsettings.json`:

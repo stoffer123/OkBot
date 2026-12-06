@@ -80,6 +80,20 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 - "varsel … af med mig" citerer § 18, stk. 3. "Feriedage" og "barsel som far" citerer § 15 og § 16 med forklaringen, at svaret står i den anden aftale. "Tandlæge" bliver afvist. Det er 1.300-2.800 input-tokens, 20-130 output-tokens og 1-2,5 sekunder pr. svar.
 - "Felten en uge" og "udsendes i 6 måneder" bliver **afvist**, fordi hybridens top-4 ikke indeholder § 13, stk. 2, § 24 eller § 12. Modellen gætter ikke på den forkerte kontekst. Det er den kildetro opførsel, men fejlen ligger i søgningen, og fase 6 skal måle, hvor ofte det sker.
 
+## Fase 5: Brugerflade ✅
+
+| # | Beslutning | Hvorfor | Måles i fase 6 |
+|---|---|---|---|
+| 5.1 | **Citat og forklaring vises adskilt**: citatet ordret i en neutral boks med henvisning og side, forklaring og eksempel i en farvet boks med labelen "OkBots ord, ikke cirkulærets", og TR/HR nederst. En afvisning viser kun afvisningsteksten og TR/HR | Brugeren skal kunne se forskel på cirkulærets ord og bottens ord. Det er det, der gør svaret kildetro i praksis, også når forklaringen er god. | - (vurderes i hånden) |
+| 5.2 | **Ingen historik i UI'et**: chatvinduet viser tidligere spørgsmål og svar, men hvert spørgsmål går alene gennem `RagService` | Hvert svar bygger på sin egen søgning og kan stå alene (ai-beslutninger fase 4). | - |
+| 5.3 | **Én structured log-linje pr. spørgsmål** (`ILogger`): spørgsmål, hentede henvisninger, valgte citater, afvist, tokens og tid. Ingen tabel | Nok til fejlfinding. Evalueringen sker med testsættet i konsolprogrammet, og der gemmes ikke noget, brugerne skriver, i databasen. | - |
+
+Uden for AI-valgene:
+- `AiToolkit.Blazor` (Razor Class Library i AiToolkit-repoet) får en ny generisk `ChatWindow<TReply>`. Den tager en `Send`-delegate og en `RenderFragment<TReply>` (`ReplyTemplate`), så OkBot kan vise et struktureret `Svar`. Biblioteket får også en lille `Citation`-komponent (`Text` og `Reference`). Navnene er engelske ligesom resten af AiToolkit, og OkBots `SvarVisning` sætter dem sammen.
+- **Fravalgt:** Gui.Web flyttes ikke over til biblioteket, i modsætning til planen for fase 0. Den gamle `ChatWindow` er bundet til `Conversation` med historik og streaming, og en omlægning ville fjerne streaming fra de gamle opgaver uden at sige noget om AI-valgene.
+- Søgeren oprettes én gang ved opstart og deles som singleton (BM25-indekset er kun læsbart, ADR 0002).
+- Intet REST-endpoint. Blazor Server holder nøglen på serveren.
+
 ---
 
 ## Evaluering (fase 6): sådan vises det, at valgene virker

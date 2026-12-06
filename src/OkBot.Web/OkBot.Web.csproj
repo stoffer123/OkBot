@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OkBot.Core\OkBot.Core.csproj" />
+    <!-- Chat-komponenterne fra AiToolkit-repoet, der ligger ved siden af (se Directory.Build.props) -->
+    <ProjectReference Include="$(AiToolkitDir)AiToolkit.Blazor\AiToolkit.Blazor.csproj" />
   </ItemGroup>
 
 </Project>
