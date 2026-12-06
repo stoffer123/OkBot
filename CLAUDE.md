@@ -8,3 +8,17 @@ Eksamensprojekt i "Programmering af AI": en RAG-chatbot over overenskomsten for 
 - Christopher skal kunne forsvare al koden. Forklar hvad og hvorfor efter hver ændring, og stil et par tjek-dig-selv-spørgsmål.
 - Fokus er AI-valgene (chunking, embeddings, søgning, prompt, parametre), ikke kodestandarder. Opdater `docs/ai-beslutninger.md`, når et sådant valg træffes.
 - Faser: 1 chunking ✅, 2 indeksering, 3 hybrid search, 4 generering, 5 UI, 6 evaluering, 7 præsentation.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live as GitHub issues in stoffer123/OkBot (via `gh`). See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default vocabulary: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: `GLOSSARY.md` at the repo root and ADRs in `docs/adr/`. See `docs/agents/domain.md`.
