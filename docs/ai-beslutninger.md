@@ -109,3 +109,5 @@ Uden for AI-valgene:
 | Stabilitet | Samme svar ved gentagelse? (fase 4) |
 
 Eksperimenter: (1) semantisk / BM25 / hybrid, (2) chunkstørrelse, (3) few-shot, (4) effort None / Low. Hvert eksperiment ændrer én ting og holder resten fast.
+
+Knapperne til eksperimenterne er bevidst ikke bygget i fase 4. Der er effort (`RagService.Effort`) og few-shot fast i koden, og `RagService` bruger altid hybrid. Fase 6 tilføjer dem som felter i `OkBotOptions`, fx `ReasoningEffort` og `BrugFewShot`, med de nuværende værdier som standard. Så kører web-appen uændret, mens eksperiment 3 og 4 kan skifte én ting ad gangen. Eksperiment 1 kører direkte på `Soeger.SoegAsync(spørgsmål, metode)` og kræver ingen ny knap.
