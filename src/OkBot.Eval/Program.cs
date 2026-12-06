@@ -3,14 +3,18 @@ using System.Text.Json;
 using AiToolkit.Contracts;
 using AiToolkit.Providers.OpenAI;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using OkBot.Core;
 using OkBot.Core.Chunking;
+using OkBot.Core.Indeksering;
+using OpenAI.Embeddings;
 using OpenAI.Responses;
+using Pgvector.Npgsql;
 
 // OkBot.Eval: kommandolinjeværktøj til chunking (fase 1), indeksering (fase 2) og evaluering (fase 6).
 //
 //   dotnet run --project src/OkBot.Eval -- chunk data/C20260964109.pdf [chunks.json]
-//   dotnet run --project src/OkBot.Eval -- index <sti-til-cirkulære>
+//   dotnet run --project src/OkBot.Eval -- index data/C20260964109.pdf --titel "CIR1H nr. 9641" --url <link> --fra 2026-04-01
 //   dotnet run --project src/OkBot.Eval -- eval <sti-til-testsæt>
 
 // ---------- Opsætning ----------
@@ -23,7 +27,7 @@ var config = new ConfigurationBuilder()
 
 OkBotOptions options = config.GetSection(OkBotOptions.Section).Get<OkBotOptions>() ?? new OkBotOptions();
 
-#pragma warning disable CS8321 // ConnectionString og CreateAi tages i brug i fase 2 (index)
+#pragma warning disable CS8321 // CreateAi tages i brug i fase 4 (generering)
 // Nøgle og database hentes først, når en kommando skal bruge dem, så "chunk" virker uden.
 string ApiKey() => config["OpenAI:ApiKey"]
     ?? throw new InvalidOperationException("OpenAI API key is missing. Set 'OpenAI:ApiKey' in user secrets.");
@@ -42,8 +46,7 @@ switch (command)
         break;
 
     case "index":
-        // TODO (fase 2): chunk cirkulæret, lav embeddings og gem i databasen.
-        Console.WriteLine("index er ikke lavet endnu.");
+        await Index(args);
         break;
 
     case "eval":
@@ -52,9 +55,35 @@ switch (command)
         break;
 
     default:
-        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <cirkulære> | eval <testsæt>");
+        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | eval <testsæt>");
         Console.WriteLine($"Chatmodel: {options.ChatModel}, embeddingmodel: {options.EmbeddingModel}, top-k: {options.TopK}");
         break;
+}
+
+// Indekserer cirkulæret: chunker PDF'en, laver embeddings og gemmer det hele i databasen.
+// Samme --url igen erstatter cirkulæret; et nyt cirkulære gør de ældre ugyldige (ai-beslutninger 2.5).
+async Task Index(string[] argumenter)
+{
+    string Argument(string navn)
+    {
+        int i = Array.IndexOf(argumenter, navn);
+        return i >= 0 && i + 1 < argumenter.Length ? argumenter[i + 1] : throw new ArgumentException($"Mangler {navn}. Se 'OkBot.Eval' uden argumenter.");
+    }
+
+    string pdf = argumenter.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler stien til PDF'en.");
+    var cirkulaere = new Cirkulaere(Argument("--titel"), Argument("--url"), DateOnly.ParseExact(Argument("--fra"), "yyyy-MM-dd"));
+
+    var builder = new NpgsqlDataSourceBuilder(ConnectionString());
+    builder.UseVector();
+    await using NpgsqlDataSource dataSource = builder.Build();
+    var repository = new ChunkRepository(dataSource);
+    var embeddings = new OpenAiEmbeddingService(new EmbeddingClient(options.EmbeddingModel, ApiKey()));
+
+    int antal = await new Indekserer(embeddings, repository).IndekserAsync(pdf, cirkulaere);
+    Console.WriteLine($"{antal} chunks indekseret med {embeddings.Model} ({embeddings.Dimensions} dimensioner).");
+    Console.WriteLine($"{(await repository.HentGyldigeChunksAsync()).Count} gyldige chunks i databasen.");
+    foreach (var (c, gyldigTil) in await repository.HentCirkulaererAsync())
+        Console.WriteLine($"  {c.Titel,-16} gælder {c.GyldigFra:yyyy-MM-dd} til {(gyldigTil is null ? "nu" : $"{gyldigTil:yyyy-MM-dd}")}  {c.SourceUrl}");
 }
 
 // Læser PDF'en, chunker den og skriver chunks til en JSON-fil, så de kan tjekkes i hånden.

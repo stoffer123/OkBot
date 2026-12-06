@@ -46,9 +46,11 @@ dotnet user-secrets set "ConnectionStrings:OkBot" "Host=localhost;Port=5432;Data
 **3. Indeksér cirkulæret og start appen**
 
 ```
-dotnet run --project src\OkBot.Eval -- index <sti-til-cirkulære>
+dotnet run --project src\OkBot.Eval -- index data\C20260964109.pdf --titel "CIR1H nr. 9641" --url https://www.retsinformation.dk/eli/retsinfo/2026/9641 --fra 2026-04-01
 dotnet run --project src\OkBot.Web
 ```
+
+Indekseringen chunker PDF'en, laver embeddings og gemmer det hele i databasen. `--fra` er datoen, cirkulæret har virkning fra (§ 27). Kør kommandoen igen med samme `--url`, og cirkulæret erstattes uden dubletter. Et nyt cirkulære med senere `--fra` gør de ældre ugyldige, så de aldrig citeres.
 
 ## Chunking af cirkulæret
 
@@ -58,6 +60,8 @@ Chunk-kommandoen kræver hverken API-nøgle eller database. Den læser PDF'en og
 dotnet run --project src\OkBot.Eval -- chunk data\C20260964109.pdf chunks.json
 dotnet test
 ```
+
+Databasetestene starter selv en midlertidig PostgreSQL med Testcontainers, så Docker Desktop skal køre under `dotnet test`. De rører ikke databasen fra docker-compose.
 
 Strategien står i [ADR 0001](docs/adr/0001-chunking-strategi.md). Alle valg, der påvirker svarkvaliteten, er samlet i [AI-beslutninger](docs/ai-beslutninger.md). Koden ligger i `src/OkBot.Core/Chunking`.
 

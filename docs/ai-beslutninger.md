@@ -33,7 +33,7 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 
 ---
 
-## Fase 2: Indeksering (planlagt)
+## Fase 2: Indeksering ✅
 
 | # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
 |---|---|---|---|
@@ -41,7 +41,7 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 | 2.2 | **Hvad der embeddes**: overskrift + tekst, ikke henvisningen (samme tekst som `tsv`) | Overskriften giver et stykke kontekst, jf. 1.3. Henvisningen udelades: embeddings fanger paragrafnumre dårligt, og "Bilag 6, § 8" og "§ 8" ville ligne hinanden i vektoren. Præcise opslag er BM25's opgave, så hver søgemetode holder sig til det, den er god til. | Hit@k med/uden overskrift; eksperiment 1 |
 | 2.3 | **Fuldtekstindeks på dansk** (tsvector 'danish') ved siden af vektorerne | Embeddings fanger betydning ("fyret" ≈ "afskedigelse"), men er svage på præcise ord og tal ("§ 13", "FN-tillæg", "Kr. 19.800"). Fuldtekst fanger netop dem. `tsv` giver de danske ordstammer, som BM25 regnes på i C# ([ADR 0002](adr/0002-bm25-i-csharp.md)). | Eksperiment 1 |
 | 2.4 | **Gyldighed** (`valid_from`/`valid_to`) på dokumentet | Kun gældende regler må komme med i svaret. | Test: samme cirkulære indekseret to gange, den ene version udløbet. Teksterne er identiske, så kun gyldighedsfilteret kan skille dem ad, og søgningen må kun returnere chunks fra den gyldige version |
-| 2.5 | **Genindeksering**: samme `source_url` erstattes; et nyt cirkulære sætter `valid_to` på de ældre | Uden erstatning ville en ny kørsel give dubletter, og samme bestemmelse ville fylde flere pladser i top-k. Uden automatisk `valid_to` kunne et udløbet cirkulære blive citeret. | Antal chunks efter to kørsler = 139 |
+| 2.5 | **Genindeksering**: samme `source_url` erstattes; et nyt cirkulære sætter `valid_to` på de ældre, og et ældre cirkulære, der indekseres igen, forbliver udløbet | Uden erstatning ville en ny kørsel give dubletter, og samme bestemmelse ville fylde flere pladser i top-k. Uden automatisk `valid_to` kunne et udløbet cirkulære blive citeret. | Antal chunks efter to kørsler = 139 |
 
 ## Fase 3: Søgning (planlagt)
 

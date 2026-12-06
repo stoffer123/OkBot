@@ -8,6 +8,7 @@
 
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
   </ItemGroup>
@@ -23,6 +24,8 @@
   <ItemGroup>
     <!-- Cirkulæret kopieres med, så testene kan læse den rigtige PDF -->
     <None Include="..\..\data\C20260964109.pdf" Link="data\C20260964109.pdf" CopyToOutputDirectory="PreserveNewest" />
+    <!-- Skemaet kopieres med, så databasetestene kører mod præcis samme skema som Docker -->
+    <None Include="..\..\db\schema.sql" Link="db\schema.sql" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>
