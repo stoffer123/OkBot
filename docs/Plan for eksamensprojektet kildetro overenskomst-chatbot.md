@@ -1,5 +1,7 @@
 # Plan for eksamensprojektet: kildetro overenskomst-chatbot
 
+> **Oprindelig plan (28/11), rettes ikke længere.** Gældende beslutninger står i [ai-beslutninger.md](ai-beslutninger.md) og [docs/adr/](adr/). Fasestatus står i [CLAUDE.md](../CLAUDE.md).
+
 Nov 28, 2026 · @Christopher
 
 ## Overblik

@@ -38,15 +38,16 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 | # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
 |---|---|---|---|
 | 2.1 | **text-embedding-3-small** (1536 dim.) | God nok kvalitet på dansk til korte juridiske tekster og billig. Samme model *skal* bruges til chunks og spørgsmål, ellers er vektorerne ikke sammenlignelige. | Evt. sammenligning med -large |
-| 2.2 | **Hvad der embeddes**: overskrift + tekst (evt. henvisning) | Mere kontekst i vektoren, jf. 1.3 | Hit@k med/uden overskrift |
-| 2.3 | **Fuldtekstindeks på dansk** (tsvector 'danish') ved siden af vektorerne | Embeddings fanger betydning ("fyret" ≈ "afskedigelse"), men er svage på præcise ord og tal ("§ 13", "FN-tillæg", "Kr. 19.800"). Fuldtekst fanger netop dem. | Eksperiment 1 |
-| 2.4 | **Gyldighed** (`valid_from`/`valid_to`) på dokumentet | Kun gældende regler må komme med i svaret. | Test med gammelt cirkulære (9011) indlæst |
+| 2.2 | **Hvad der embeddes**: overskrift + tekst, ikke henvisningen (samme tekst som `tsv`) | Overskriften giver et stykke kontekst, jf. 1.3. Henvisningen udelades: embeddings fanger paragrafnumre dårligt, og "Bilag 6, § 8" og "§ 8" ville ligne hinanden i vektoren. Præcise opslag er BM25's opgave, så hver søgemetode holder sig til det, den er god til. | Hit@k med/uden overskrift; eksperiment 1 |
+| 2.3 | **Fuldtekstindeks på dansk** (tsvector 'danish') ved siden af vektorerne | Embeddings fanger betydning ("fyret" ≈ "afskedigelse"), men er svage på præcise ord og tal ("§ 13", "FN-tillæg", "Kr. 19.800"). Fuldtekst fanger netop dem. `tsv` giver de danske ordstammer, som BM25 regnes på i C# ([ADR 0002](adr/0002-bm25-i-csharp.md)). | Eksperiment 1 |
+| 2.4 | **Gyldighed** (`valid_from`/`valid_to`) på dokumentet | Kun gældende regler må komme med i svaret. | Test: samme cirkulære indekseret to gange, den ene version udløbet. Teksterne er identiske, så kun gyldighedsfilteret kan skille dem ad, og søgningen må kun returnere chunks fra den gyldige version |
+| 2.5 | **Genindeksering**: samme `source_url` erstattes; et nyt cirkulære sætter `valid_to` på de ældre | Uden erstatning ville en ny kørsel give dubletter, og samme bestemmelse ville fylde flere pladser i top-k. Uden automatisk `valid_to` kunne et udløbet cirkulære blive citeret. | Antal chunks efter to kørsler = 139 |
 
 ## Fase 3: Søgning (planlagt)
 
 | # | Beslutning | Hvorfor det giver bedre svar | Måles i fase 6 |
 |---|---|---|---|
-| 3.1 | **Hybrid search med RRF** (semantisk + fuldtekst) | Hverdagssprog ("hvornår kan jeg blive fyret?") rammes semantisk, præcise opslag ("§ 2 d") rammes af fuldtekst. RRF kombinerer rangeringer uden at skulle sammenligne to forskellige score-skalaer. | Eksperiment 1: semantisk / BM25 / hybrid |
+| 3.1 | **Hybrid search med RRF** (semantisk + BM25, [ADR 0002](adr/0002-bm25-i-csharp.md)) | Hverdagssprog ("hvornår kan jeg blive fyret?") rammes semantisk, præcise opslag ("§ 2 d") rammes af BM25. BM25 vægter sjældne ord (IDF), så "FN-tillæg" tæller mere end "løn"; det gør PostgreSQL's `ts_rank` ikke. RRF kombinerer rangeringer uden at skulle sammenligne to forskellige score-skalaer. | Eksperiment 1: semantisk / BM25 / hybrid |
 | 3.2 | **top-k** (start 4) | For lav: anden nødvendig bestemmelse mangler. For høj: støj i konteksten, som modellen kan citere forkert fra. | hit@1, hit@3, hit@5 |
 | 3.3 | **Tærskel (MinScore)** | Under tærsklen gives ingen kontekst, og botten afviser i stedet for at svare ud fra noget irrelevant. | Afvisning på "står ikke"-spørgsmål |
 
@@ -64,7 +65,7 @@ RAG kan aldrig svare bedre end det, retrieval finder. Chunkingen bestemmer, *hva
 
 ## Evaluering (fase 6): sådan vises det, at valgene virker
 
-20 testspørgsmål: 8 hverdagssprog, 6 præcise, 3 der kræver flere bestemmelser, 3 der ikke står i cirkulæret.
+21 testspørgsmål i [data/testsaet.csv](../data/testsaet.csv): 7 hverdagssprog, 6 præcise, 5 der kræver flere bestemmelser, 3 der ikke står i cirkulæret. Spørgsmålene er skrevet med en konstabels egne ord, før søgningen blev bygget, så de ikke er tilpasset systemet. Facit er de forventede henvisninger, skrevet præcis som `Chunk.Henvisning`, så hit@k kan beregnes automatisk. "Står ikke"-spørgsmål om ferie og barsel har den bestemmelse som facit, der henviser videre til den anden aftale.
 
 | Mål | Hvad det viser |
 |---|---|
