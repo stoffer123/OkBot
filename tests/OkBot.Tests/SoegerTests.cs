@@ -89,6 +89,51 @@ public class SoegerTests(DatabaseFixture db) : IClassFixture<DatabaseFixture>, I
         Assert.Single(resultat.Fundne, f => f.Chunk.Henvisning == "Bilag 1, FN-tillæg (IP)");
     }
 
+    [Fact]
+    public async Task Henvisning_i_spoergsmaalet_slaas_op_direkte()
+    {
+        // BM25 kan ikke skelne "Bilag 6, § 8" fra "Bilag 8, § 6" (samme ord), så henvisningen slås op i kolonnerne.
+        Soeger soeger = await IndekserOgOpretSoeger(new FalskEmbeddingService());
+
+        Soegeresultat resultat = await soeger.SoegAsync("Hvad står der i Bilag 6, § 8?");
+
+        Assert.Equal("Bilag 6, § 8", resultat.Fundne[0].Chunk.Henvisning);
+        Assert.Equal(4, resultat.Fundne.Count);
+    }
+
+    [Theory]
+    [InlineData("Hvad står der i § 13?", "§ 13, stk. 1|§ 13, stk. 2")] // delt paragraf: alle stykker i rækkefølge
+    [InlineData("Hvad siger § 2 d?", "§ 2 d")]                          // bogstav: ikke § 2 a, b eller c
+    [InlineData("Hvad står der i § 18, stk. 6?", "§ 18, stk. 6")]       // kun det nævnte stykke
+    [InlineData("Hvad står der i § 5 i overenskomsten?", "§ 5")]        // "i" er et ord, ikke § 5 i
+    [InlineData("Hvad er forskellen på § 7 og § 8?", "§ 7|§ 8")]        // flere henvisninger
+    public async Task Henvisningens_chunks_staar_foerst(string spørgsmål, string forventede)
+    {
+        Soeger soeger = await IndekserOgOpretSoeger(new FalskEmbeddingService());
+
+        Soegeresultat resultat = await soeger.SoegAsync(spørgsmål);
+
+        string[] henvisninger = forventede.Split('|');
+        Assert.Equal(henvisninger, resultat.Fundne.Take(henvisninger.Length).Select(f => f.Chunk.Henvisning));
+    }
+
+    [Fact]
+    public async Task Opslag_afvises_ikke_af_taersklen()
+    {
+        // Spørgsmålet ligner ingen chunk semantisk (cosinus 0), men paragraffen er nævnt ved navn og findes.
+        var embeddings = new FalskEmbeddingService(tekst =>
+        {
+            var v = new float[1536];
+            v[tekst.StartsWith("Hvad står") ? 0 : 1] = 1;
+            return v;
+        });
+        Soeger soeger = await IndekserOgOpretSoeger(embeddings, new OkBotOptions { MinScore = 0.5 });
+
+        Soegeresultat resultat = await soeger.SoegAsync("Hvad står der i § 13?");
+
+        Assert.Equal("§ 13, stk. 1", resultat.Fundne[0].Chunk.Henvisning);
+    }
+
     private const string Fyret = "Hvornår kan jeg blive fyret?";
     private const string FnTillaeg = "Hvor meget er FN-tillægget?";
 

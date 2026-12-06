@@ -46,13 +46,17 @@ public class Soeger
     /// <summary>Finder de top-k chunks, der bedst svarer på <paramref name="spørgsmål"/>.</summary>
     public async Task<Soegeresultat> SoegAsync(string spørgsmål, Soegemetode metode = Soegemetode.Hybrid)
     {
+        // Nævner spørgsmålet en paragraf, slås den op og står først (ai-beslutninger 3.7).
+        IReadOnlyList<int> opslag = Paragrafopslag.SlaaOp(spørgsmål, _chunks);
+
         // Den semantiske rangering laves altid, fordi tærsklen måler på bedste cosinus-lighed (ai-beslutninger 3.6).
         float[] vektor = await _embeddings.EmbedAsync(spørgsmål);
         IReadOnlyList<(int Id, double Lighed)> semantisk = await _repository.RangerSemantiskAsync(vektor);
         double bedsteLighed = semantisk.Count == 0 ? 0 : semantisk[0].Lighed;
 
         // Er selv det nærmeste match for svagt, gives ingen kontekst, så botten afviser i stedet for at gætte.
-        if (bedsteLighed < _options.MinScore)
+        // Et opslag afvises ikke: paragraffen er nævnt ved navn og findes.
+        if (opslag.Count == 0 && bedsteLighed < _options.MinScore)
             return new Soegeresultat([], bedsteLighed);
 
         IReadOnlyList<(int Id, double Score)> rangering = metode switch
@@ -65,7 +69,12 @@ public class Soeger
             _ => throw new ArgumentOutOfRangeException(nameof(metode)),
         };
 
-        var fundne = rangering.Take(_options.TopK).Select(r => new Fund(_chunks[r.Id], r.Score)).ToList();
+        // Opslagets chunks får scoren ∞, så de står først og kan kendes fra søgningens fund. Søgningen fylder resten.
+        var fundne = opslag.Select(id => (Id: id, Score: double.PositiveInfinity))
+            .Concat(rangering.Where(r => !opslag.Contains(r.Id)))
+            .Take(_options.TopK)
+            .Select(r => new Fund(_chunks[r.Id], r.Score))
+            .ToList();
         return new Soegeresultat(fundne, bedsteLighed);
     }
 

@@ -73,7 +73,7 @@ Søg i det indekserede cirkulære med alle tre metoder på én gang, så de kan 
 dotnet run --project src\OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
 ```
 
-Udskriften viser top-k for semantisk søgning (pgvector), BM25 (i C#) og hybrid (RRF) samt den bedste cosinus-lighed, som tærsklen `MinScore` måler på. Koden ligger i `src/OkBot.Core/Soegning`, og valget af BM25 i C# står i [ADR 0002](docs/adr/0002-bm25-i-csharp.md).
+Udskriften viser top-k for semantisk søgning (pgvector), BM25 (i C#) og hybrid (RRF) samt den bedste cosinus-lighed, som tærsklen `MinScore` måler på. Nævner spørgsmålet en paragraf (fx "Bilag 6, § 8"), slås den op direkte og står først med scoren ∞ ([ADR 0003](docs/adr/0003-direkte-opslag-af-henvisninger.md)). Koden ligger i `src/OkBot.Core/Soegning`, og valget af BM25 i C# står i [ADR 0002](docs/adr/0002-bm25-i-csharp.md).
 
 ## Hemmeligheder
 
