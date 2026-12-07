@@ -1,7 +1,14 @@
 @*
     Viser ét svar i det faste format (ai-beslutninger 5.1): citaterne ordret i hver sin boks med henvisning og side,
     forklaring og eksempel markeret som OkBots ord, og TR/HR nederst. En afvisning har kun afvisningsteksten.
+    Ved en opfølgning står det selvstændige spørgsmål øverst (ADR 0005).
 *@
+
+@* Ved en opfølgning: hvad botten søgte efter, så brugeren kan se, om den forstod spørgsmålet (ADR 0005). *@
+@if (Svar.SelvstaendigtSpoergsmaal is not null)
+{
+    <MudText Typo="Typo.caption" Class="mb-2 d-block mud-text-secondary">Søgte efter: „@Svar.SelvstaendigtSpoergsmaal“</MudText>
+}
 
 @if (Svar.Afvist)
 {

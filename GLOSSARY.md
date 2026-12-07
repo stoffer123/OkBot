@@ -44,6 +44,15 @@ _Undgå_: uddrag
 **Forklaring**:
 Bottens egne ord om, hvad citaterne siger, evt. med et eksempel. Vises markeret for sig, så den ikke forveksles med cirkulærets ord.
 
+**Samtale**:
+De spørgsmål og svar, en bruger har haft med botten, mens fanen er åben. Gemmes ikke.
+
+**Opfølgning**:
+Et spørgsmål, der bygger på samtalen før, fx "Hvad så efter prøvetiden?". Kan ikke forstås alene.
+
+**Selvstændigt spørgsmål**:
+En opfølgning skrevet om, så den kan forstås uden samtalen. Det er det, der søges på.
+
 **Afvisning**:
 Når botten svarer, at noget ikke står i cirkulæret, uden citater, og henviser til TR eller HR. Henviser cirkulæret selv videre til en anden aftale (fx ferieaftalen), er det et svar med citat af den bestemmelse, ikke en afvisning.
 

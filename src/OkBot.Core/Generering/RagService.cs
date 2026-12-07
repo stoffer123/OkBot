@@ -12,12 +12,16 @@ namespace OkBot.Core.Generering;
 /// <param name="Eksempel">Et eksempel med tal og betingelser fra citaterne. Null, hvis der ikke er et meningsfuldt.</param>
 /// <param name="Soegning">Søgeresultatet, som konteksten blev bygget af.</param>
 /// <param name="Kald">Model, tokens og tid. Null, hvis modellen ikke blev spurgt, fordi søgningen intet fandt.</param>
+/// <param name="SelvstaendigtSpoergsmaal">
+/// Opfølgningen skrevet om, som der blev søgt på (ADR 0005). Null, hvis spørgsmålet ikke var en opfølgning.
+/// </param>
 public sealed record Svar(
     IReadOnlyList<Chunk> Citater,
     string? Forklaring,
     string? Eksempel,
     Soegeresultat Soegning,
-    AiResult? Kald)
+    AiResult? Kald,
+    string? SelvstaendigtSpoergsmaal = null)
 {
     /// <summary>Den faste afvisning. Koden skriver den, ikke modellen, så den aldrig bliver til et gæt (ADR 0004).</summary>
     public const string Afvisningstekst = "Det kan jeg ikke finde i cirkulæret.";
@@ -29,21 +33,34 @@ public sealed record Svar(
     public bool Afvist => Citater.Count == 0;
 }
 
-/// <summary>Svarer på et spørgsmål ud fra cirkulæret (ADR 0004).</summary>
+/// <summary>Én tur i en samtale: det selvstændige spørgsmål, der blev søgt på, og svaret (ADR 0005).</summary>
+public sealed record Tur(string Spoergsmaal, Svar Svar);
+
+/// <summary>Svarer på et spørgsmål ud fra cirkulæret (ADR 0004). En opfølgning skrives først om (ADR 0005).</summary>
 public class RagService(IAiService ai, Soeger soeger, OkBotOptions options)
 {
+    /// <summary>Hvor mange af samtalens sidste ture omskrivningen ser. Et kvalificeret gæt (ADR 0005).</summary>
+    public const int SamtaleTure = 3;
+
     // Modellens JSON: kilde-id'er (1 til k), forklaring og valgfrit eksempel.
     private sealed record ModelSvar(List<int> Kilder, string? Forklaring, string? Eksempel);
 
     private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
 
-    public async Task<Svar> SvarAsync(string spørgsmål, CancellationToken ct = default)
+    /// <param name="spørgsmål">Brugerens spørgsmål, som brugeren skrev det.</param>
+    /// <param name="samtale">De tidligere ture. Tom eller null ved samtalens første spørgsmål.</param>
+    public async Task<Svar> SvarAsync(string spørgsmål, IReadOnlyList<Tur>? samtale = null, CancellationToken ct = default)
     {
+        // En opfølgning skrives om til et selvstændigt spørgsmål, og det er det, der søges og svares på (ADR 0005).
+        // Svarkaldet ser ikke samtalen, så forklaringen kun kan bygge på citaterne under den.
+        string? selvstaendigt = samtale is { Count: > 0 } ? await OmskrivAsync(spørgsmål, samtale, ct) : null;
+        spørgsmål = selvstaendigt ?? spørgsmål;
+
         Soegeresultat soegning = await soeger.SoegAsync(spørgsmål);
 
         // Har tærsklen afvist søgningen, er der ingen kontekst at svare ud fra. Så spørges modellen ikke.
         if (soegning.Fundne.Count == 0)
-            return new Svar([], null, null, soegning, null);
+            return new Svar([], null, null, soegning, null, selvstaendigt);
 
         // Gengive, ikke ræsonnere: effort None og lav temperatur giver samme svar på samme spørgsmål (ai-beslutninger 4.5).
         var prompt = new PromptBuilder(options.ChatModel)
@@ -70,8 +87,27 @@ public class RagService(IAiService ai, Soeger soeger, OkBotOptions options)
 
         // En tom kildeliste er en afvisning. Modellens tekst smides væk, så afvisningen aldrig bliver til gode råd.
         if (citater.Count == 0)
-            return new Svar([], null, null, soegning, kald);
-        return new Svar(citater, modelSvar.Forklaring, modelSvar.Eksempel, soegning, kald);
+            return new Svar([], null, null, soegning, kald, selvstaendigt);
+        return new Svar(citater, modelSvar.Forklaring, modelSvar.Eksempel, soegning, kald, selvstaendigt);
+    }
+
+    /// <summary>
+    /// Skriver en opfølgning om, så den kan forstås uden samtalen (ADR 0005). Ser de sidste <see cref="SamtaleTure"/> ture.
+    /// Altid effort None og temperatur 0, uanset eksperimentets indstillinger: det er en gengivelse, ikke et svar.
+    /// </summary>
+    private async Task<string> OmskrivAsync(string opfølgning, IReadOnlyList<Tur> samtale, CancellationToken ct)
+    {
+        AiRequest request = new PromptBuilder(options.ChatModel)
+            .WithInstructions(RagPrompt.OmskrivningsInstruktioner)
+            .WithReasoningEffort(ReasoningEffort.None)
+            .WithTemperature(0f)
+            .WithMaxOutputTokens(200)
+            .AddUserMessage(RagPrompt.OmskrivningsBesked(samtale.TakeLast(SamtaleTure).ToList(), opfølgning))
+            .Build();
+        string omskrevet = (await ai.GetResultAsync(request, ct)).Text.Trim();
+
+        // En tom omskrivning er en fejl, ligesom et ugyldigt svar (ADR 0004): så søges der ikke på ingenting.
+        return omskrevet.Length > 0 ? omskrevet : throw new InvalidOperationException("Modellens omskrivning af opfølgningen var tom.");
     }
 
     /// <summary>

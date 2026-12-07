@@ -13,6 +13,7 @@ Eksamensprojekt i Programmering af AI.
 | `src/OkBot.Eval` | Konsolprogram til chunking, indeksering, søgning og svar på spørgsmål og evaluering med testsættet |
 | `tests/OkBot.Tests` | Tests af chunking, indeksering, søgning, generering og evalueringens mål, bl.a. stikprøver på den rigtige PDF |
 | `data/testsaet.csv` | Testsættet: spørgsmål, type og facit |
+| `data/opfoelgninger.csv` | 5 samtaler med opfølgning til målingen af omskrivningen (ADR 0005) |
 | `resultater/` | Én CSV pr. evalueringskørsel. Det er projektets empiri |
 | `db/schema.sql` | Databaseskemaet. Docker kører det ved første start |
 | `docker-compose.yml` | PostgreSQL 17 med pgvector |
@@ -86,6 +87,16 @@ dotnet run --project src\OkBot.Eval -- ask "Hvor lang tids varsel skal jeg have,
 ```
 
 Modellen får de top-k chunks fra hybrid search nummereret 1 til k og svarer i JSON med de numre, der svarer på spørgsmålet. Koden citerer så hele chunks ordret, så modellen aldrig selv skriver et citat. Er listen tom, er det en afvisning med en fast tekst ([ADR 0004](docs/adr/0004-modellen-peger-koden-citerer.md)). Under svaret står, hvad søgningen fandt, og kaldets tokens og tid. Koden ligger i `src/OkBot.Core/Generering`.
+
+## Opfølgninger
+
+Brugeren kan spørge videre til et svar. En opfølgning som "Hvad hvis jeg selv vil sige op?" skrives først om af modellen til et selvstændigt spørgsmål, og det er det, der søges og svares på ([ADR 0005](docs/adr/0005-opfoelgning-omskrives-foer-soegning.md)). Svaret viser "Søgte efter: …", så brugeren kan se, om botten forstod spørgsmålet. Samtalen huskes kun, mens fanen er åben.
+
+Omskrivningen måles med `data/opfoelgninger.csv`, der sammenligner søgning med opfølgningen rå og omskrevet:
+
+```
+dotnet run --project src\OkBot.Eval -- eval --opfoelgninger
+```
 
 ## Brugerflade
 

@@ -65,6 +65,39 @@ public static class RagPrompt
         return string.Join("\n", linjer);
     }
 
+    /// <summary>Instruktionerne til omskrivning af en opfølgning til et selvstændigt spørgsmål (ADR 0005).</summary>
+    public const string OmskrivningsInstruktioner = """
+        Du får en samtale mellem en konstabel og en bot om konstablens overenskomst og konstablens nye spørgsmål.
+        Skriv det nye spørgsmål om, så det kan forstås uden samtalen. Det omskrevne spørgsmål bruges til at søge i cirkulæret.
+
+        Regler:
+        - Svar kun med det omskrevne spørgsmål på én linje, uden anden tekst.
+        - Svar ikke på spørgsmålet.
+        - Tag kun det med fra samtalen, der skal til for at forstå spørgsmålet. Tilføj ikke viden udefra.
+        - Skifter spørgsmålet emne, så tag ikke det gamle emne med.
+        - Kan spørgsmålet allerede forstås alene, så gentag det uændret.
+        - Skriv som konstablen, med konstablens egne ord og cirkulærets ord fra samtalen.
+        """;
+
+    /// <summary>
+    /// Brugerbeskeden til omskrivningen: for hver tur det selvstændige spørgsmål, henvisningerne på citaterne og
+    /// forklaringen (eller "afvist"), og til sidst det nye spørgsmål. Citaternes tekst er ikke med (ADR 0005).
+    /// </summary>
+    public static string OmskrivningsBesked(IReadOnlyList<Tur> samtale, string opfølgning)
+    {
+        var linjer = new List<string> { "<samtale>" };
+        foreach (Tur tur in samtale)
+        {
+            linjer.Add($"<spørgsmål>{tur.Spoergsmaal}</spørgsmål>");
+            linjer.Add(tur.Svar.Afvist
+                ? "<svar>afvist</svar>"
+                : $"<svar henvisninger=\"{string.Join("; ", tur.Svar.Citater.Select(c => c.Henvisning))}\">{tur.Svar.Forklaring}</svar>");
+        }
+        linjer.Add("</samtale>");
+        linjer.Add($"<nyt_spørgsmål>{opfølgning}</nyt_spørgsmål>");
+        return string.Join("\n", linjer);
+    }
+
     /// <summary>
     /// Tre eksempler (ai-beslutninger 4.4): et svar med eksempel, et svar der henviser videre, og en afvisning.
     /// Teksterne er ordrette chunks fra CIR1H nr. 9641, men ingen af dem er facit i testsættet.

@@ -25,6 +25,7 @@ using Pgvector.Npgsql;
 //   dotnet run --project src/OkBot.Eval -- search "Hvornår kan jeg blive fyret?"
 //   dotnet run --project src/OkBot.Eval -- ask "Hvornår kan jeg blive fyret?"
 //   dotnet run --project src/OkBot.Eval -- eval [data/testsaet.csv] [--blokke]
+//   dotnet run --project src/OkBot.Eval -- eval [data/opfoelgninger.csv] --opfoelgninger
 
 // ---------- Opsætning ----------
 var config = new ConfigurationBuilder()
@@ -64,12 +65,16 @@ switch (command)
         await Ask(args.ElementAtOrDefault(1) ?? throw new ArgumentException("Mangler spørgsmålet."));
         break;
 
+    case "eval" when args.Contains("--opfoelgninger"):
+        await EvalOpfoelgninger(args.ElementAtOrDefault(1) is { } opfSti && !opfSti.StartsWith("--") ? opfSti : "data/opfoelgninger.csv");
+        break;
+
     case "eval":
         await Eval(args.ElementAtOrDefault(1) is { } sti && !sti.StartsWith("--") ? sti : "data/testsaet.csv", args.Contains("--blokke"));
         break;
 
     default:
-        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | search \"<spørgsmål>\" | ask \"<spørgsmål>\" | eval [testsæt] [--blokke]");
+        Console.WriteLine("Brug: OkBot.Eval chunk <pdf> [json] | index <pdf> --titel <titel> --url <link> --fra <åååå-mm-dd> | search \"<spørgsmål>\" | ask \"<spørgsmål>\" | eval [testsæt] [--blokke] | eval [opfølgninger] --opfoelgninger");
         Console.WriteLine($"Chatmodel: {options.ChatModel}, embeddingmodel: {options.EmbeddingModel}, top-k: {options.TopK}");
         break;
 }
@@ -303,6 +308,81 @@ void SkrivSammendrag(List<Raekke> raekker, bool blokke)
     if (kald.Count > 0)
         Console.WriteLine($"  pr. svar              {kald.Average(k => k.Usage.InputTokens):F0} tokens ind, {kald.Average(k => k.Usage.OutputTokens):F0} ud " +
             $"({kald.Average(k => k.Usage.ReasoningTokens):F0} ræsonnement), {raekker.SelectMany(r => r.Forsoeg).Average(f => f.Tid.TotalSeconds):F1} s");
+}
+
+// Måler omskrivningen af opfølgninger (ADR 0005). For hver samtale: svar på første spørgsmål, svar på opfølgningen
+// med samtalen, og søg med opfølgningen rå, som før omskrivningen. Rå mod omskrevet ændrer kun én ting. Hver samtale
+// køres én gang: det er søgningens forbedring, der måles, ikke stabiliteten.
+async Task EvalOpfoelgninger(string sti)
+{
+    var samtaler = File.ReadAllLines(sti).Skip(1).Where(l => !string.IsNullOrWhiteSpace(l)).Select(l => l.Split(';'))
+        .Select(f => (Id: f[0], Foerste: f[1], Opfoelgning: f[2], Slags: f[3],
+            Facit: (IReadOnlyCollection<string>)f[4].Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)))
+        .ToList();
+
+    await using NpgsqlDataSource dataSource = CreateDataSource();
+    var embeddings = new OpenAiEmbeddingService(new EmbeddingClient(options.EmbeddingModel, ApiKey()));
+    Soeger soeger = await Soeger.OpretAsync(embeddings, new ChunkRepository(dataSource), options);
+    var rag = new RagService(CreateAi(), soeger, options);
+
+    Console.WriteLine($"Evaluerer {samtaler.Count} opfølgninger: database {Database()}, {Indstillinger()}");
+    var kolonner = new[] { "database", "chatmodel", "effort", "temperatur", "few-shot", "top-k", "id", "første spørgsmål", "opfølgning",
+        "slags", "facit", "første svar", "selvstændigt spørgsmål", $"rå hit@{options.TopK}", $"rå recall@{options.TopK}", "rå plads", "rå fundne",
+        $"omskrevet hit@{options.TopK}", $"omskrevet recall@{options.TopK}", "omskrevet plads", "omskrevet fundne",
+        "citater", "citater i facit", "facit citeret", "afvist", "fejl", "sekunder", "forklaring" };
+    var linjer = new List<string> { string.Join(";", kolonner) };
+    var resultater = new List<(Soegemaal Raa, Soegemaal? Omskrevet, Svarmaal Svar)>();
+
+    foreach (var s in samtaler)
+    {
+        Svar foerste = await rag.SvarAsync(s.Foerste);
+        var ur = Stopwatch.StartNew();
+        Svar? opfoelgning = null;
+        string? fejl = null;
+        try
+        {
+            opfoelgning = await rag.SvarAsync(s.Opfoelgning, [new Tur(s.Foerste, foerste)]);
+        }
+        catch (InvalidOperationException e)
+        {
+            fejl = e.Message;
+        }
+        TimeSpan tid = ur.Elapsed;
+
+        // Rå: opfølgningen søgt, som brugeren skrev den. Det er sådan, det virkede før ADR 0005.
+        var raaFundne = (await soeger.SoegAsync(s.Opfoelgning)).Fundne.Select(f => (IReadOnlyCollection<string>)[f.Chunk.Henvisning]).ToList();
+        var omskrevetFundne = opfoelgning?.Soegning.Fundne.Select(f => (IReadOnlyCollection<string>)[f.Chunk.Henvisning]).ToList();
+        Soegemaal raa = Maal.Soegning(raaFundne, s.Facit)!;
+        Soegemaal? omskrevet = omskrevetFundne is null ? null : Maal.Soegning(omskrevetFundne, s.Facit);
+        IReadOnlyCollection<string>? citater = opfoelgning?.Citater.Select(c => c.Henvisning).ToList();
+        Svarmaal svarmaal = Maal.Svar(citater, s.Facit, forventAfvisning: false);
+        resultater.Add((raa, omskrevet, svarmaal));
+
+        Console.WriteLine($"  {s.Id} {s.Opfoelgning,-45} rå {(raa.Hit ? "hit " : "miss")}  omskrevet {(omskrevet is null ? "fejl" : omskrevet.Hit ? "hit " : "miss")}  " +
+            $"„{opfoelgning?.SelvstaendigtSpoergsmaal ?? fejl}“");
+
+        string Fundne(IEnumerable<IReadOnlyCollection<string>>? fundne) => fundne is null ? "" : string.Join("|", fundne.Select(f => f.First()));
+        var felter = new List<string?> { Database(), options.ChatModel, options.ReasoningEffort.ToString(), Temperatur(), JaNej(options.BrugFewShot),
+            options.TopK.ToString(), s.Id, s.Foerste, s.Opfoelgning, s.Slags, string.Join("|", s.Facit),
+            foerste.Afvist ? "afvist" : string.Join("|", foerste.Citater.Select(c => c.Henvisning)), opfoelgning?.SelvstaendigtSpoergsmaal,
+            JaNej(raa.Hit), Tal(raa.Recall), raa.Plads?.ToString(), Fundne(raaFundne),
+            omskrevet is null ? null : JaNej(omskrevet.Hit), Tal(omskrevet?.Recall), omskrevet?.Plads?.ToString(), Fundne(omskrevetFundne),
+            citater is null ? null : string.Join("|", citater), Tal(svarmaal.CitaterIFacit), Tal(svarmaal.FacitCiteret),
+            citater is null ? null : JaNej(citater.Count == 0), fejl, Tal(tid.TotalSeconds, "F1"), opfoelgning?.Forklaring };
+        linjer.Add(string.Join(";", felter.Select(Felt)));
+    }
+
+    Directory.CreateDirectory("resultater");
+    string fil = $"resultater/{DateTime.Now:yyyy-MM-dd-HHmm}-opfoelgninger.csv";
+    File.WriteAllLines(fil, linjer, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+    var medCitater = resultater.Where(r => r.Svar.CitaterIFacit is not null).ToList();
+    Console.WriteLine($"\nSøgning med opfølgningen, hit@{options.TopK} og recall@{options.TopK}:");
+    Console.WriteLine($"  rå          {resultater.Count(r => r.Raa.Hit)}/{resultater.Count}  {Tal(resultater.Average(r => r.Raa.Recall))}");
+    Console.WriteLine($"  omskrevet   {resultater.Count(r => r.Omskrevet?.Hit == true)}/{resultater.Count}  {Tal(resultater.Average(r => r.Omskrevet?.Recall ?? 0))}");
+    Console.WriteLine($"Svar på opfølgningen: citater i facit {Tal(medCitater.Count == 0 ? null : medCitater.Average(r => r.Svar.CitaterIFacit!.Value))}, " +
+        $"facit citeret {Tal(resultater.Average(r => r.Svar.FacitCiteret ?? 0))}, afvist {resultater.Count - medCitater.Count}/{resultater.Count}");
+    Console.WriteLine($"\nSkrevet til {Path.GetFullPath(fil)}");
 }
 
 // Testsættet: id;spørgsmål;type;forventede henvisninger;står i cirkulæret. Facit er adskilt af "|".

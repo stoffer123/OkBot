@@ -172,6 +172,76 @@ public class RagServiceTests(DatabaseFixture db) : IClassFixture<DatabaseFixture
         Assert.Null(request.Temperature);
     }
 
+    // En tidligere tur, som omskrivningen kan se (ADR 0005).
+    private static Tur TidligereTur(string spørgsmål, string henvisning) =>
+        new(spørgsmål, new Svar([new Chunk(null, "5", henvisning, null, 1, null, "…")], $"Forklaring om § {henvisning}.", null,
+            new Soegeresultat([], 0), null));
+
+    [Fact]
+    public async Task Opfoelgning_omskrives_og_der_soeges_og_svares_paa_det_selvstaendige_spoergsmaal()
+    {
+        // Modellen omskriver først (kald 1) og svarer så (kald 2).
+        var ai = new FalskAiService(Paragraf13, """{"kilder": [1], "forklaring": "…", "eksempel": null}""");
+        RagService rag = await OpretRagService(ai);
+
+        Svar svar = await rag.SvarAsync("Hvad med arbejdstiden?", [TidligereTur("Hvad står der i § 18?", "18")]);
+
+        Assert.Equal(Paragraf13, svar.SelvstaendigtSpoergsmaal);
+        Assert.Equal("§ 13, stk. 1", svar.Soegning.Fundne[0].Chunk.Henvisning); // søgt på "§ 13", ikke på opfølgningen
+
+        // Omskrivningen ser samtalen med henvisning og forklaring, og opfølgningen. Den gengiver: None og temperatur 0.
+        AiRequest omskrivning = ai.Requests[0];
+        Assert.Equal(RagPrompt.OmskrivningsInstruktioner, omskrivning.Instructions);
+        Assert.Equal(ReasoningEffort.None, omskrivning.ReasoningEffort);
+        Assert.Equal(0f, omskrivning.Temperature);
+        string besked = Assert.Single(omskrivning.Messages).Content;
+        Assert.Contains("<spørgsmål>Hvad står der i § 18?</spørgsmål>", besked);
+        Assert.Contains("henvisninger=\"§ 18\"", besked);
+        Assert.Contains("<nyt_spørgsmål>Hvad med arbejdstiden?</nyt_spørgsmål>", besked);
+
+        // Svarkaldet ser kun det selvstændige spørgsmål, ikke samtalen eller opfølgningen.
+        string svarBesked = ai.Requests[1].Messages[^2].Content;
+        Assert.Contains($"<spørgsmål>{Paragraf13}</spørgsmål>", svarBesked);
+        Assert.DoesNotContain("Hvad med arbejdstiden?", svarBesked);
+        Assert.DoesNotContain("<samtale>", svarBesked);
+        Assert.All(ai.Requests[1].Messages, m => Assert.DoesNotContain("Hvad står der i § 18?", m.Content));
+    }
+
+    [Fact]
+    public async Task Foerste_spoergsmaal_omskrives_ikke()
+    {
+        var ai = new FalskAiService("""{"kilder": [1], "forklaring": "…", "eksempel": null}""");
+        RagService rag = await OpretRagService(ai);
+
+        Svar svar = await rag.SvarAsync(Paragraf13, []);
+
+        Assert.Null(svar.SelvstaendigtSpoergsmaal);
+        Assert.Single(ai.Requests);
+    }
+
+    [Fact]
+    public async Task Omskrivningen_ser_kun_de_sidste_tre_ture()
+    {
+        var ai = new FalskAiService(Paragraf13, """{"kilder": [1], "forklaring": "…", "eksempel": null}""");
+        RagService rag = await OpretRagService(ai);
+        Tur[] samtale = [TidligereTur("Første?", "1"), TidligereTur("Anden?", "2"), TidligereTur("Tredje?", "3"), TidligereTur("Fjerde?", "4")];
+
+        await rag.SvarAsync("Og så?", samtale);
+
+        string besked = ai.Requests[0].Messages[0].Content;
+        Assert.DoesNotContain("Første?", besked);
+        Assert.Contains("Anden?", besked);
+        Assert.Contains("Fjerde?", besked);
+    }
+
+    [Fact]
+    public async Task Tom_omskrivning_er_en_fejl()
+    {
+        RagService rag = await OpretRagService(new FalskAiService("  "));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rag.SvarAsync("Og så?", [TidligereTur("Første?", "1")]));
+    }
+
     [Fact]
     public async Task Uden_few_shot_er_der_kun_spoergsmaalet_og_paamindelsen()
     {

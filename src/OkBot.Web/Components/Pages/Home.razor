@@ -14,7 +14,7 @@
     Skriv ikke personoplysninger i dine spørgsmål.
 </MudAlert>
 
-<ChatWindow TReply="Svar" Send="SvarAsync"
+<ChatWindow TReply="Svar" Send="SvarAsync" OnClear="() => _samtale.Clear()"
             EmptyText="Spørg fx: Hvor lang tids varsel skal jeg have, hvis de vil af med mig?">
     <ReplyTemplate Context="svar">
         <SvarVisning Svar="svar" />
@@ -22,15 +22,21 @@
 </ChatWindow>
 
 @code {
-    // Hvert spørgsmål går alene gennem RagService, uden historik (ai-beslutninger 5.2).
+    // Samtalen huskes, mens fanen er åben, så brugeren kan spørge videre (ADR 0005). Den gemmes ikke,
+    // og den glemmes, når brugeren rydder chatten.
+    private readonly List<Tur> _samtale = [];
+
     private async Task<Svar> SvarAsync(string spørgsmål, CancellationToken ct)
     {
-        Svar svar = await Rag.SvarAsync(spørgsmål, ct);
+        // En opfølgning skrives om til et selvstændigt spørgsmål, før der søges (ADR 0005).
+        Svar svar = await Rag.SvarAsync(spørgsmål, _samtale, ct);
+        _samtale.Add(new Tur(svar.SelvstaendigtSpoergsmaal ?? spørgsmål, svar));
 
         // Én log-linje pr. spørgsmål til fejlfinding (ai-beslutninger 5.3). Intet gemmes i databasen.
         Logger.LogInformation(
-            "Spørgsmål {Spørgsmål} | hentet {Hentet} | citeret {Citeret} | afvist {Afvist} | {InputTokens} ind, {OutputTokens} ud, {Sekunder:F1} s",
+            "Spørgsmål {Spørgsmål} | søgt på {SøgtPå} | hentet {Hentet} | citeret {Citeret} | afvist {Afvist} | {InputTokens} ind, {OutputTokens} ud, {Sekunder:F1} s",
             spørgsmål,
+            svar.SelvstaendigtSpoergsmaal ?? spørgsmål,
             // Semikolon, fordi henvisningerne selv indeholder komma ("Bilag 7, § 10, stk. 3").
             string.Join("; ", svar.Soegning.Fundne.Select(f => f.Chunk.Henvisning)),
             string.Join("; ", svar.Citater.Select(c => c.Henvisning)),
