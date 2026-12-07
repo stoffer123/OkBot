@@ -15,7 +15,7 @@ Problemet er søgningen, ikke modellen. Botten kan kun citere det, søgningen fi
 - Omskrivningen er et ekstra, kort kald med effort None og temperatur 0.
 - Omskrivningen ser de sidste 3 ture af samtalen. For hver tur: det selvstændige spørgsmål (ikke det, brugeren skrev, så kæder af opfølgninger ikke bliver mere og mere uklare), henvisningerne på citaterne (ikke teksten) og forklaringen, eller "afvist". Det er få hundrede tokens. 3 ture er et kvalificeret gæt.
 - Ved en opfølgning viser svaret det selvstændige spørgsmål i en lille grå linje ("Søgte efter: …"). Så kan brugeren selv se, om botten forstod spørgsmålet, og spørge igen. En forkert omskrivning giver ellers et korrekt svar på et andet spørgsmål, som brugeren ikke kan se er forkert.
-- Svarkaldet ser kun det selvstændige spørgsmål og kilderne, ikke samtalen. Samtalen bruges alene til omskrivningen. Ellers kunne forklaringen gentage noget fra et tidligere svar, som citaterne under den ikke viser, og kildetroskaben kunne ikke tjekkes ud fra svaret alene.
+- Svarkaldet ser kun det selvstændige spørgsmål og kilderne, ikke samtalen. Samtalen bruges alene til omskrivningen. Begrundelsen står i [ADR 0006](0006-samtalen-forstaar-spoergsmaalet-ikke-svaret.md).
 
 ## Konsekvenser
 
@@ -31,5 +31,5 @@ Problemet er søgningen, ikke modellen. Botten kan kun citere det, søgningen fi
 - **Søg på forrige og nye spørgsmål sat sammen:** intet ekstra kald, men skifter brugeren emne ("Og hvad med pension?"), trækker det gamle emne søgningen i den forkerte retning.
 - **Omskrivningen ser kun det forrige spørgsmål:** billigst, men "og § 12, som du nævnte før?" virker ikke, når § 12 kun stod i et svar eller var to ture tilbage.
 - **Omskrivningen ser hele samtalen med citaterne:** dyrt og langsomt i en lang samtale, og citatteksten hjælper ikke med at omskrive.
-- **Svarkaldet ser også samtalen:** modellen kan skrive "som nævnt før", men forklaringen kan så påstå noget, der ikke står i det nye svars citater.
+- **Svarkaldet ser også samtalen:** se ADR 0006.
 - **Genbrug forrige svars citater som kilder og søg kun på det nye spørgsmål:** godt til "forklar det nærmere", men en opfølgning, der kræver en ny bestemmelse, kan det vage spørgsmål ikke selv finde.
