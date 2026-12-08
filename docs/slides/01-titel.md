@@ -1,6 +1,6 @@
 # Slide 1: Titel
 
-**Status:** udkast
+**Status:** gennemgået
 
 ## På sliden
 
@@ -9,7 +9,7 @@ En kildetro chatbot til overenskomsten for konstabelgruppen
 
 Christopher Mikkelsen
 Programmering af AI, SmartLearning
-[eksamensdato]
+9. december 2026
 
 ## Det siger du
 
