@@ -8,28 +8,47 @@ OkBot gør det lettere at finde sine rettigheder med ordrette citater og kildehe
 
 ## Oplægget på 7 minutter
 
-**0:00-0:45 Problemet.** Én sætning om at have været konstabel og om, at cirkulæret er langt og juridisk. Derefter problemformuleringen.
+Oplægget følger casens metodeovervejelser i samme rækkefølge, så censor ser, hvad der blev lovet, og hvad der blev gjort. Hver metodeslide har samme mønster:
 
-**0:45-3:15 Demo med tre spørgsmål:**
+**Casen sagde** (én linje) → **Sådan gjorde jeg** (skærmbillede af koden) → **Testsættet viste** (ét tal)
+
+**0:00-0:45 Problem og problemformulering.** Én sætning om at have været konstabel og om, at cirkulæret er langt og juridisk. Derefter problemformuleringen.
+
+**0:45-2:15 Demo med tre spørgsmål.** Hold tempoet oppe, forklaringen kommer på slides:
 
 1. *"Hvor lang tids varsel skal jeg have, hvis de vil af med mig?"* viser citatet af § 18, stk. 3 med kildehenvisning.
-2. *"Hvad hvis jeg selv vil sige op?"* viser "Søgte efter: …" og § 18, stk. 4. Spørgsmålet viser både hverdagssprog og en opfølgning.
+2. *"Hvad hvis jeg selv vil sige op?"* viser "Søgte efter: …" og § 18, stk. 4. Det er både hverdagssprog og en opfølgning.
 3. *"Kan jeg få betalt mit fitnesskort?"* afvises. Det viser kildetroskab.
 
-**3:15-5:30 Tre AI-valg med ét tal hver:**
+**2:15-5:45 Metodevalg, ca. 40 sekunder pr. slide:**
 
-- **Chunking efter bestemmelse frem for faste blokke:** hybrid hit@4 16/20 mod 14/20.
-- **Modellen peger på kilder, koden citerer (ADR 0004), og temperaturen er 0:** 22/23 stabile svar og 0 fejl. Med temperatur 1: 20/23 stabile og 1 fejl.
-- **Hybrid search:** samme hit som semantisk (16/20). Hybrid vinder på spørgsmål om flere bestemmelser (4/5 mod 3/5), semantisk på hverdagssprog (5/7 mod 4/7).
+| Slide | Casen sagde | Skærmbillede | Testsættet viste |
+|---|---|---|---|
+| Empiri | 20 spørgsmål ud fra egne erfaringer | [data/testsaet.csv:1-8](../data/testsaet.csv): overskriften og spørgsmålene i hverdagssprog | Blev til 23 spørgsmål og 5 opfølgninger. 5 kørsler, der hver ændrer én ting |
+| Chunking og vektordatabase | Én bestemmelse pr. chunk, metadata i felter | [db/schema.sql:19-35](../db/schema.sql): bilag, paragraf, stk, side, tekst, embedding | Bestemmelser 16/20 mod 14/20 for blokke på 500 tegn |
+| Hybrid search | Semantisk til hverdagssprog, nøgleord til præcise opslag | [Rrf.cs:16-35](../src/OkBot.Core/Soegning/Rrf.cs): hele RRF på ca. 20 linjer | Hybrid 16/20, det samme som semantisk 16/20. Hybrid vinder på flere bestemmelser (4/5 mod 3/5), semantisk på hverdagssprog (5/7 mod 4/7) |
+| Prompting | Faste regler, XML-tags med kilde-id, few-shot med "står ikke" | [RagPrompt.cs:16-25](../src/OkBot.Core/Generering/RagPrompt.cs): reglerne | 3/3 "står ikke" afvist. Korrekte afvisninger 20/23 med few-shot, 19/23 uden |
+| Model og parametre | gpt-6-luna, effort None, lav temperatur, koden indsætter citatet | [RagService.cs:65-86](../src/OkBot.Core/Generering/RagService.cs): effort, temperatur og "Koden citerer hele chunken" | 22/23 stabile svar ved temperatur 0, 20/23 ved temperatur 1 og ved Low |
 
-**5:30-7:00 Konklusion:**
+**API-nøgler:** ingen slide, kun én sætning. Lokalt ligger nøglen i user secrets, i drift i en miljøvariabel, og den når aldrig browseren (README, Hemmeligheder).
+
+**5:45-7:00 Konklusion:**
 
 - **Kildetro?** Ja. Citaterne er ordrette, og 3/3 "står ikke"-spørgsmål afvises korrekt.
 - **Konkret opgavetype?** Nej. Spørgsmålene om felt og udsendelse finder ikke de rigtige bestemmelser.
+- **Afvigelser fra casen:** ingen eksempler i svarene, og botten kender ikke brugerens ansættelsesform (se nedenfor).
 - **Næste skridt:** ansættelsesform på brugeren, bedre søgning på opgavetyper og evaluering med rigtige konstabler.
 
-**Praktisk:**
+**To pointer fra koden:**
 
+- **ADR 0004 er det, casen lovede.** Casen skriver selv, at "citatet indsættes af koden direkte fra chunken". Det er altså ikke en afvigelse, men et løfte, der er holdt.
+- **Prompten forklarer, hvorfor der ingen eksempler var.** [RagPrompt.cs:35-36](../src/OkBot.Core/Generering/RagPrompt.cs) siger "null, hvis der ikke er et meningsfuldt eksempel". Prompten gav modellen lov til at springe eksemplet over, og det gjorde den hver gang. Den selvkritik hører med.
+
+**Skærmbilleder og demo:**
+
+- Højst ca. 15 linjer kode pr. skærmbillede og med stor skrift. De danske kommentarer forklarer koden på slidesen.
+- Lav tallene som en lille tabel på slidesen. Brug ikke skærmbilleder af CSV-filerne.
+- Hav Visual Studio åbent med de fem filer, så den rigtige kode kan vises, hvis censor spørger.
 - Tag tid på demoen. Et svar tager ca. 1,5 sekund, en opfølgning lidt mere.
 - Hav skærmbilleder af de tre svar klar, hvis netværket eller OpenAI svigter.
 
@@ -50,7 +69,7 @@ OkBot gør det lettere at finde sine rettigheder med ordrette citater og kildehe
 ## Afvigelser fra casen
 
 1. **"Konkret opgavetype"** indfris ikke. Spørgsmål 3 og 16 fejler i søgningen. Spørgsmål 4 afvises også.
-2. **"En forsigtig forklaring med et konkret eksempel":** ingen af de 17 svar havde et eksempel.
+2. **"En forsigtig forklaring med et konkret eksempel":** ingen af de 17 svar havde et eksempel, fordi prompten tillader `null` ([RagPrompt.cs:35-36](../src/OkBot.Core/Generering/RagPrompt.cs)).
 3. **Ansættelsesform:** Bilag 3 (tidsubestemt korttidstjeneste) blev citeret til en almindelig konstabel i spørgsmål 2 og 7. Botten ved ikke, hvem brugeren er.
 
 ## Ud over casen
@@ -76,5 +95,5 @@ OkBot gør det lettere at finde sine rettigheder med ordrette citater og kildehe
 
 - [ ] Gennemgå de 17 forklaringsvurderinger i hovedkørslen i hånden (Claude har vurderet dem).
 - [ ] Regn prisen pr. svar ud fra OpenAI's prisliste, med dato.
-- [ ] Lav slides.
+- [ ] Lav slides efter metodeopbygningen og tag de fem skærmbilleder af koden.
 - [ ] Øv demoen med tidtagning, og tag skærmbilleder som reserve.
