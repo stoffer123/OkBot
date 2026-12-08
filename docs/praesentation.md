@@ -2,6 +2,8 @@
 
 Eksamen: ca. 7 minutters oplæg, 14-16 minutters samtale om løsningen og faget, 5-7 minutters votering. Oplægget viser det vigtigste. Dybden kommer i samtalen.
 
+Indholdet af hver slide står i [slides/](slides/), én fil pr. slide.
+
 ## Svaret på problemformuleringen
 
 OkBot gør det lettere at finde sine rettigheder med ordrette citater og kildehenvisning, og den afviser, når svaret ikke står i cirkulæret. Men den kan ikke det, problemformuleringen fremhæver: rettigheder **for en konkret opgavetype**. Spørgsmålene om felten (3) og udsendelse (16) afvises i alle kørsler, fordi søgningen ikke finder bestemmelserne. Kildetroskaben virker. Retrieval er flaskehalsen.
