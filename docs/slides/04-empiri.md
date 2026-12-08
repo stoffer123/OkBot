@@ -13,21 +13,19 @@
 | Type | Antal | Eksempel |
 |---|---|---|
 | Hverdagssprog | 7 | Får jeg noget ekstra, når vi ligger i felten en uge? |
-| Præcise | 6 | Hvad står der i Bilag 6, § 8? |
+| Præcise | 6 | Hvor meget er FN-tillægget? |
 | Flere bestemmelser | 5 | Jeg skal udsendes i 6 måneder. Hvilke tillæg får jeg, og hvordan optjener jeg frihed? |
 | Henviser videre | 2 | Ferie, barsel |
 | Står ikke | 3 | Fitnesskort, fritidsjob, tandlæge |
 
 - 5 kørsler, der hver ændrer én ting
 
-**Målene: søgning og svar måles hver for sig**
+**Hvert spørgsmål tjekkes to steder**
 
-| Trin | Mål | Spørgsmålet, det besvarer |
-|---|---|---|
-| Søgning | fundet | Er mindst én af de rigtige bestemmelser blandt de 4 kilder, modellen får? |
-| Svar | citater i facit | Er de citater, botten viser, de rigtige? |
-| Svar | korrekt afvisning | Siger botten fra, når svaret ikke står i cirkulæret? |
-| Svar | stabil | Citerer botten det samme, når spørgsmålet stilles 3 gange? |
+1. **Søgningen:** fandt den den rigtige paragraf blandt de 4, modellen fik at se?
+2. **Svaret:** citerede botten de rigtige paragraffer? Sagde den fra, når svaret ikke står der? Svarede den det samme hver gang?
+
+Så kan jeg se, om en fejl skyldes søgningen eller modellen.
 
 ## Det siger du
 
@@ -38,6 +36,9 @@
 - Søgning og svar måles hver for sig, fordi modellen kun kan citere det, søgningen har fundet. Så kan jeg se, hvor en fejl opstår:
   - Spørgsmål 5 (varsel): § 18, stk. 3 er blandt de 4 kilder, og botten citerer den. Begge trin virker.
   - Spørgsmål 3 (felten): ingen af de 4 kilder er de rigtige, og botten afviser. Det er søgningen, der fejler. Modellen gør det rigtige, når den ikke gætter.
+
+- **Præcise spørgsmål** opstår, når TR eller føreren nævner en paragraf, når man ser et tillæg på lønsedlen, eller når botten selv har vist en henvisning. Casen nævner selv de to slags spørgsmål: hverdagssprog og præcise.
+- Analogi: bibliotekaren skal lægge den rigtige bog på bordet (søgningen), og du skal pege på den rigtige side (modellen).
 
 ## Pas på
 
