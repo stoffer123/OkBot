@@ -32,3 +32,14 @@ Svaret på problemformuleringen, i tre sætninger:
 - Sig ikke "frit tilgængelig". OkBot er en prototype, der kører lokalt.
 - Kald cirkulæret det samme som i casen: overenskomsten for konstabelgruppen (CIR1H nr. 9641).
 - "Lav frihed til at tolke" kommer fra reglerne i prompten og fra, at koden citerer. Temperatur 0 giver stabilitet.
+
+## Hvis censor spørger
+
+- **Kan løsningen udvides med flere aftaledokumenter ved bare at indeksere dem?**
+  - En ny version af samme cirkulære: ja, det er bygget til det. Hvert dokument har en gyldighedsperiode, den gamle version lukkes ved indekseringen, og søgningen tager kun gyldige chunks med. Ingen ny træning, kun en ny indeksering.
+  - En anden aftale, fx ferieaftalen: arkitekturen holder (samme chunking, søgning og citering), men fire ting skal ændres:
+    1. Datamodellen ser hvert dokument som en ny version af det samme cirkulære. Ferieaftalen ville lukke konstabelcirkulæret. Der mangler en kolonne for, hvilken aftale et dokument er en version af.
+    2. Henvisningen ("§ 15") har ikke dokumentets navn med, så den bliver tvetydig, og det direkte opslag af paragraffer finder § 15 i alle dokumenter.
+    3. Parseren kender kun dette cirkulæres opbygning (sidefod, bilag, kapitler, § og stk.). Andre cirkulærer ligner formentlig, men det er ikke afprøvet.
+    4. Prompten nævner konstabelgruppen, og testsættet dækker kun dette cirkulære.
+  - Pointen: det ville også løse ferie- og barselsspørgsmålene, som i dag kun kan henvise videre til de andre aftaler.
