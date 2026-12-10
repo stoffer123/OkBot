@@ -1,0 +1,42 @@
+<section id="prompting" data-transition="fade">
+<p class="eyebrow">Metode 4 af 5 · Prompting</p>
+<h2>Regler, kilder og en afvisning</h2>
+<p class="casen"><b>Casen:</b> faste regler, kilder i XML-tags med kilde-id, few-shot med et „står ikke“-eksempel</p>
+<div class="cols cols-code">
+<div class="stack" style="gap:12px">
+<div class="pblock">
+<p class="pblock-title">Instruktioner</p>
+<p class="pblock-text">Rolle: gengiver, fortolker ikke · Regler: kun kilderne, ingen råd, tom kildeliste når ingen kilde svarer · Format: JSON med kilde-id'er</p>
+</div>
+<div class="pblock-ex">
+<p class="pblock-title">3 eksempler (few-shot)</p>
+<p class="pblock-text">Et svar · et der henviser videre · en afvisning</p>
+</div>
+<div class="pblock">
+<p class="pblock-title">De 4 kilder</p>
+<p class="pblock-text">&lt;kilde id="1" henvisning="§ 18, stk. 3"&gt; … &lt;/kilde&gt;</p>
+</div>
+<div class="pblock">
+<p class="pblock-title">Spørgsmålet og en påmindelse</p>
+<p class="pblock-text">&lt;spørgsmål&gt; … &lt;/spørgsmål&gt;, derefter: kun kilderne, uden tolkning og uden råd</p>
+</div>
+</div>
+<div class="stack">
+<div class="code" style="align-self:stretch">
+<p class="code-file">RagPrompt.cs: afvisningseksemplet</p>
+<p class="code-text">&lt;spørgsmål&gt;Må jeg have skæg i<br>tjenesten?&lt;/spørgsmål&gt;<br><span class="kom">// modellens svar i eksemplet:</span><br>{"kilder": [], "forklaring": null,<br>&#160;"eksempel": null}</p>
+</div>
+<div class="result">
+<p class="result-label">Testsættet viste</p>
+<p class="small"><b>3 af 3</b> „står ikke“-spørgsmål blev afvist. Uden eksempler: 19 af 23 korrekte afvisninger mod 20 af 23, men 1.420 tokens ind pr. svar mod 2.316.</p>
+</div>
+</div>
+</div>
+<aside>Sprogmodeller er trænet til at være hjælpsomme og vil helst svare. Afvisningseksemplet viser, at en tom kildeliste er et helt normalt svar. Så ligger afvisningen nærmere end at tolke eller svare udenom.
+
+Modellen skriver ikke selv afvisningen. Den svarer med en tom kildeliste, og så skriver koden den faste afvisningstekst. Modellen kan altså ikke gøre en afvisning til et godt råd.
+
+Hvert eksempel har en kilde, der ikke er relevant, så modellen lærer at vælge og ikke bare tage alle kilder.
+
+Hvis censor spørger, om few-shot gør en forskel: kun lidt, ét spørgsmål mere afvises korrekt, og det koster ca. 900 tokens pr. svar. Beholdt, fordi et forkert citat eller en manglende afvisning er den dyreste fejl. En tærskel på lighed blev afprøvet, men kunne ikke skelne "står ikke" fra hverdagssprog. Ingen eksempler i svarene, fordi formatet tillader null, og modellen valgte null hver gang.</aside>
+</section>

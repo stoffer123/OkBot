@@ -1,0 +1,47 @@
+<section id="chunking" data-transition="fade">
+<p class="eyebrow">Metode 2 af 5 · Chunking og vektordatabase</p>
+<h2>Én chunk = én bestemmelse</h2>
+<p class="casen"><b>Casen:</b> cirkulæret deles efter sin egen struktur, med metadata i almindelige felter</p>
+<div class="cols cols-code">
+<div class="code">
+<p class="code-file">db/schema.sql (uddrag)</p>
+<p class="code-text">CREATE TABLE chunks (<br>&#160;&#160;bilag&#160;&#160;&#160;&#160;&#160;&#160;text,&#160;&#160;<span class="kom">-- fx "Bilag 6"</span><br>&#160;&#160;paragraf&#160;&#160;&#160;text,&#160;&#160;<span class="kom">-- fx "§ 18"</span><br>&#160;&#160;stk&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160;text,&#160;&#160;<span class="kom">-- fx "Stk. 3"</span><br>&#160;&#160;side&#160;&#160;&#160;&#160;&#160;&#160;&#160;int,<br>&#160;&#160;overskrift text,<br>&#160;&#160;tekst&#160;&#160;&#160;&#160;&#160;&#160;text NOT NULL,&#160;&#160;<span class="kom">-- citeres ordret</span><br>&#160;&#160;embedding&#160;&#160;vector(1536)&#160;&#160;&#160;&#160;<span class="kom">-- 1.536 tal</span><br>);</p>
+</div>
+<div class="stack" style="gap:20px">
+<div>
+<p class="bar-label">Chunks efter bestemmelse (OkBot)</p>
+<div class="bar">
+<p class="seg-ok" style="width:230px">§ 18, stk. 2</p>
+<p class="seg-ok" style="width:280px">§ 18, stk. 3</p>
+<p class="seg-ok" style="width:230px">§ 18, stk. 4</p>
+</div>
+</div>
+<div>
+<p class="bar-label">Chunks i faste blokke på 500 tegn (eksperimentet)</p>
+<div class="bar">
+<p class="seg-cut" style="width:160px">blok 41</p>
+<p class="seg-cut" style="width:290px">blok 42</p>
+<p class="seg-cut" style="width:290px">blok 43</p>
+</div>
+</div>
+<p class="small">En blok kan starte midt i en sætning, blande to bestemmelser og har ingen henvisning.</p>
+<table class="data">
+<tr><th style="width:44%">Fandt den rigtige (af 20)</th><th>Bestemmelser</th><th>Blokke</th></tr>
+<tr><td>Semantisk</td><td>16/20</td><td>15/20</td></tr>
+<tr><td>Nøgleord (BM25)</td><td>14/20</td><td>10/20</td></tr>
+<tr><td>Hybrid</td><td>16/20</td><td>14/20</td></tr>
+</table>
+</div>
+</div>
+<aside>Den korte version: jeg testede min chunking mod standardmetoden med faste blokke (som i kursusmaterialet). Bestemmelserne fandt den rigtige paragraf oftere, og kun de giver en præcis kildehenvisning. Valget kom først (casen, ADR 0001), testen bekræftede det. Blokkene blev kun testet i søgningen, ikke sendt til modellen.
+
+Kildehenvisningen: bilag + paragraf + stk. er bestemmelsens adresse. Henvisningen ("§ 18, stk. 3") bygges af kolonnerne, ikke af sprogmodellen. Et paragrafnummer er ikke nok alene, fordi hvert bilag starter forfra ved § 1.
+
+Citatet: koden citerer altid hele chunken. Når chunken er en hel bestemmelse, er citatet en hel bestemmelse fra start til slut.
+
+Søgningen: en embedding er én vektor for hele chunken. Handler chunken om én ting, rammer den spørgsmålet præcist. En blok kan blande to bestemmelser, og så bliver vektoren udvandet.
+
+Reglen: én chunk pr. paragraf; paragraffer over 1.500 tegn deles på stykker; Bilag 1 deles pr. tillæg. 139 chunks i alt.
+
+Hvis censor spørger: 1.500 tegn er et kvalificeret gæt, ikke målt. Blokkene fik en gavmild regel (ét fælles tegn med den rigtige bestemmelse tæller), og bestemmelserne vandt alligevel med alle tre metoder.</aside>
+</section>

@@ -1,0 +1,44 @@
+<section id="model" data-transition="fade">
+<p class="eyebrow">Metode 5 af 5 · Model og parametre</p>
+<h2>Modellen peger, koden citerer</h2>
+<p class="casen"><b>Casen:</b> lille model (gpt-6-luna), effort „none“, lav temperatur, citatet indsættes af koden</p>
+<div class="cols" style="grid-template-columns:880px 1fr">
+<div class="code">
+<p class="code-file">RagService.cs (uddrag, værdier fra appsettings)</p>
+<p class="code-text">.WithReasoningEffort(options.ReasoningEffort)&#160;&#160;<span class="kom">// None</span><br>.WithMaxOutputTokens(options.MaxOutputTokens);&#160;<span class="kom">// 1500</span><br>if (options.ReasoningEffort == ReasoningEffort.None)<br>&#160;&#160;&#160;&#160;prompt.WithTemperature(options.Temperature);&#160;<span class="kom">// 0</span><br><br><span class="kom">// Koden citerer hele chunken ud fra kilde-id'et</span><br>List&lt;Chunk&gt; citater = modelSvar.Kilder.Distinct()<br>&#160;&#160;&#160;&#160;.Select(id =&gt; soegning.Fundne[id - 1].Chunk)<br>&#160;&#160;&#160;&#160;.ToList();</p>
+</div>
+<div class="stack">
+<div class="result">
+<p class="result-label">Modellen svarer kun</p>
+<p class="code-text" style="color:var(--ink)">{"kilder": [1], "forklaring": "…"}</p>
+<p class="small">Koden indsætter hele § 18, stk. 3 ordret, med henvisning og TR/HR nederst</p>
+</div>
+<h3>Samme citater ved 3 gentagelser</h3>
+<div class="srow">
+<p class="slabel"><b>None, temperatur 0: 22 af 23</b></p>
+<div class="strack"><div class="sfill-best" style="width:612px"></div></div>
+</div>
+<div class="srow">
+<p class="slabel">None, temperatur 1: 20 af 23, og 1 ugyldigt svar</p>
+<div class="strack"><div class="sfill" style="width:557px"></div></div>
+</div>
+<div class="srow">
+<p class="slabel">Low, med ræsonnement: 20 af 23</p>
+<div class="strack"><div class="sfill" style="width:557px"></div></div>
+</div>
+</div>
+</div>
+<aside>Søgningen finder bestemmelserne. Modellen skal kun vælge, hvilke af de 4 kilder der svarer, og forklare dem kort. Det kræver ikke ræsonnement, så en lille, hurtig og billig model er nok.
+
+Modellen skriver aldrig selv citatet. Den peger på kilde-id'er, og koden indsætter teksten ordret. Så kan citatet ikke blive ændret eller opfundet.
+
+Temperatur 0 betyder, at modellen vælger det mest sandsynlige ord hver gang. Så giver samme spørgsmål de samme citater. Det handler om stabilitet, ikke om hallucinationer: dem forhindrer reglerne i prompten og at koden citerer.
+
+Ved temperatur 1 er teksten stadig fornuftig, men den varierer: 20 af 23 svar var stabile mod 22 af 23, og ét svar fik et forkert tegn, så JSON'en gik i stykker. Ved temperatur 0 skete det ikke. Derfor temperatur 0, når formatet og citaterne skal være ens hver gang.
+
+Ræsonnement (Low) hjalp ikke: mindre stabilt, og til fritidsjobbet citerede den Bilag 7 i stedet for at afvise.
+
+API-nøglen: lokalt i user secrets, i drift som miljøvariabel. Den ligger kun på serveren og når aldrig browseren.
+
+Hvis censor spørger: temperatur 0 er ikke helt deterministisk hos OpenAI (spørgsmål 14 skiftede citat). Low tager ikke imod temperatur, derfor tre kørsler. Skalaen går fra 0 til 2: tilfældige bogstaver kommer først tæt på 2. Det ugyldige svar ved 1 (spørgsmål 11) var korrekt, men sluttede med et løst ,"" efter eksemplet. Max tokens kan ikke skære citatet af, fordi koden indsætter det.</aside>
+</section>

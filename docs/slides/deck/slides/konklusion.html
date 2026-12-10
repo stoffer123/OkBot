@@ -1,0 +1,33 @@
+<section id="konklusion" class="dark">
+<p class="eyebrow">Konklusion</p>
+<h2>Svaret på problemformuleringen</h2>
+<div class="cols cols-2">
+<div class="verdict">
+<h3>Det virker</h3>
+<div class="vrow"><x-icon name="CheckCircle" class="vicon-ok"></x-icon><p class="vtext">Ordrette citater med kildehenvisning: modellen peger, koden citerer</p></div>
+<div class="vrow"><x-icon name="CheckCircle" class="vicon-ok"></x-icon><p class="vtext">Siger fra: 3 af 3 spørgsmål, der ikke står i cirkulæret, blev afvist</p></div>
+<div class="vrow"><x-icon name="CheckCircle" class="vicon-ok"></x-icon><p class="vtext">Stabilt: 22 af 23 fik de samme citater 3 gange</p></div>
+<div class="vrow"><x-icon name="CheckCircle" class="vicon-ok"></x-icon><p class="vtext">Opfølgninger: 5 af 5 fundet efter omskrivning</p></div>
+</div>
+<div class="verdict">
+<h3>Det virker ikke endnu</h3>
+<div class="vrow"><x-icon name="Warning" class="vicon-no"></x-icon><p class="vtext">Konkret opgavetype: spørgsmål om felt og udsendelse finder ikke bestemmelserne</p></div>
+<div class="vrow"><x-icon name="Warning" class="vicon-no"></x-icon><p class="vtext">Ingen eksempler i forklaringerne, selvom casen lovede det</p></div>
+<div class="vrow"><x-icon name="Warning" class="vicon-no"></x-icon><p class="vtext">Botten kender ikke brugerens ansættelsesform</p></div>
+</div>
+</div>
+<p class="final">Kildetroskaben er løst af designet. Flaskehalsen er søgningen.</p>
+<p class="next">Næste skridt: bedre søgning på opgavetyper · ansættelsesform på brugeren · test med rigtige konstabler</p>
+<aside>Svaret på problemformuleringen i tre sætninger:
+
+1. Hvordan: søgningen finder bestemmelserne, modellen peger på kilderne, og koden citerer dem ordret, med en lille model uden ræsonnement, temperatur 0 og faste regler i prompten.
+2. Det lykkedes: svarene bygger på ordrette citater med kildehenvisning, og botten siger fra i stedet for at gætte.
+3. Det lykkedes ikke helt: "for en konkret opgavetype". Når spørgsmålet handler om en opgave som felt eller udsendelse, finder søgningen ikke bestemmelserne. Kildetroskaben er løst af designet. Flaskehalsen er søgningen.
+
+Pas på: sig ikke "frit tilgængelig", OkBot er en prototype, der kører lokalt. Kald cirkulæret "overenskomsten for konstabelgruppen (CIR1H nr. 9641)".
+
+Hvis censor spørger, om flere aftaledokumenter bare kan indekseres:
+- En ny version af samme cirkulære: ja, det er bygget til det. Gyldighedsperioden lukker den gamle version, og søgningen tager kun gyldige chunks med.
+- En anden aftale, fx ferieaftalen: arkitekturen holder, men fire ting skal ændres. (1) Datamodellen ser hvert dokument som en ny version, så ferieaftalen ville lukke konstabelcirkulæret. (2) Henvisningen "§ 15" mangler dokumentets navn. (3) Parseren kender kun dette cirkulæres opbygning. (4) Prompten og testsættet handler kun om konstabelgruppen.
+- Pointen: det ville også løse ferie- og barselsspørgsmålene, som i dag kun kan henvise videre.</aside>
+</section>

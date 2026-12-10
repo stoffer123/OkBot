@@ -1,0 +1,40 @@
+<section id="kaede">
+<p class="eyebrow">Sådan virker det</p>
+<h2>Sådan svarer OkBot</h2>
+<div class="flow">
+<div class="step rise" style="--i:0">
+<p class="step-num">1</p>
+<h3>Spørgsmål</h3>
+<p class="step-text">Brugerens egne ord. En opfølgning omskrives først, så den kan stå alene</p>
+</div>
+<x-connector class="flow-arrow"></x-connector>
+<div class="step rise" style="--i:1">
+<p class="step-num">2</p>
+<h3>Søgning</h3>
+<p class="step-text">Betydning (embeddings) og ord (BM25), slået sammen</p>
+<p class="tag-code">Ingen sprogmodel</p>
+</div>
+<x-connector class="flow-arrow"></x-connector>
+<div class="step rise" style="--i:2">
+<p class="step-num">3</p>
+<h3>4 kilder</h3>
+<p class="step-text">De 4 bedste af 139 bestemmelser, hver med id og henvisning</p>
+</div>
+<x-connector class="flow-arrow"></x-connector>
+<div class="step rise" style="--i:3">
+<p class="step-num">4</p>
+<h3>Modellen peger</h3>
+<p class="step-text">Vælger kilde-id'er og skriver en kort forklaring</p>
+<p class="tag-ai">gpt-6-luna</p>
+</div>
+<x-connector class="flow-arrow"></x-connector>
+<div class="step rise" style="--i:4">
+<p class="step-num">5</p>
+<h3>Koden citerer</h3>
+<p class="step-text">Hele bestemmelsen ordret, med henvisning og TR/HR nederst</p>
+<p class="tag-code">Ingen sprogmodel</p>
+</div>
+</div>
+<p class="statement">Søgningen finder. Modellen peger. Koden citerer.</p>
+<aside>Søgningen er ikke en sprogmodel:&nbsp;<br>embeddings laver tekst om til tal, og BM25 tæller ord. Sprogmodellen bruges kun i trin 4 (og til at omskrive en opfølgning). Modellen skriver aldrig selv citatet: den peger på et kilde-id, og koden indsætter teksten ordret.</aside>
+</section>

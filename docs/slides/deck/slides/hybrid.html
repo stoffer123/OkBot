@@ -1,0 +1,41 @@
+<section id="hybrid" data-transition="fade">
+<p class="eyebrow">Metode 3 af 5 · Hybrid search</p>
+<h2>To søgninger, én rangliste</h2>
+<p class="casen"><b>Casen:</b> semantisk søgning til hverdagssprog, nøgleordssøgning til præcise opslag</p>
+<div class="cols" style="grid-template-columns:880px 1fr; margin-top:40px">
+<div class="stack">
+<p class="small">Spørgsmål 5: „Hvor lang tids varsel skal jeg have, hvis de vil af med mig?“</p>
+<div class="lists">
+<div class="rlist">
+<p class="rlist-title">Betydning (embeddings)</p>
+<p class="ritem-hit">1 · § 18, stk. 3 (facit)</p>
+<p class="ritem">2 · § 18, stk. 4</p>
+<p class="ritem">3 · § 18, stk. 6</p>
+<p class="ritem">4 · § 18, stk. 1</p>
+</div>
+<div class="rlist">
+<p class="rlist-title">Ord (BM25)</p>
+<p class="ritem">1 · Bilag 8, § 4</p>
+<p class="ritem">2 · § 27</p>
+<p class="ritem-hit">3 · § 18, stk. 3 (facit)</p>
+<p class="ritem">4 · § 18, stk. 6</p>
+</div>
+</div>
+<x-connector class="down"></x-connector>
+<div class="merge">
+<p class="merge-text">Slået sammen efter placering: § 18, stk. 3 ender øverst, fordi den ligger højt på begge lister</p>
+</div>
+</div>
+<div class="stack">
+<div class="code" style="align-self:stretch">
+<p class="code-file">Rrf.cs (uddrag)</p>
+<p class="code-text" style="line-height:1.35">const int K = 60;<br>for (int i = 0; i &lt; rangering.Count; i++)<br>{<br>&#160;&#160;&#160;&#160;int plads = i + 1;<br>&#160;&#160;&#160;&#160;scores[rangering[i]] =<br>&#160;&#160;&#160;&#160;&#160;&#160;scores.GetValueOrDefault(rangering[i])<br>&#160;&#160;&#160;&#160;&#160;&#160;+ 1.0 / (K + plads);<br>}</p>
+</div>
+<div class="result">
+<p class="result-label">Testsættet viste</p>
+<p class="small"><b>16 af 20</b> fundet, det samme som semantisk alene. Vandt spørgsmål 17 (korporal), tabte spørgsmål 3 (felten).</p>
+</div>
+</div>
+</div>
+<aside>Semantisk søgning: spørgsmålet og hver chunk er lavet om til en embedding, og de tætteste findes. Den forstår betydning, fx at "de vil af med mig" handler om afskedigelse.<br><br>Nøgleordssøgning (BM25): giver point for ord, spørgsmålet og teksten har til fælles, og sjældne ord vejer mest. Den finder præcise ord som "FN-tillæg". Her vinder Bilag 8, § 4, fordi ordet "varsel" står der.<br><br>De to ranglister slås sammen efter placering: hver liste giver 1 / (60 + plads) point. En bestemmelse, der ligger højt på begge, vinder.<br><br>Det ærlige resultat: hybrid vandt ét og tabte ét i forhold til semantisk alene. Med 20 spørgsmål er det ikke en forskel.<br><br>Hvis censor spørger, hvorfor hybrid blev beholdt: begrundelsen fra casen og materialet holder stadig (præcise ord som tillægsnavne og forkortelser), men testsættet kan ikke vise det, fordi paragrafnumre slås direkte op.&nbsp;<br><br>RRF = Reciprocal Rank Fusion. 60 er standardværdien fra den oprindelige artikel og er ikke justeret.</aside>
+</section>
